@@ -23,5 +23,14 @@ if (!cfg || !cfg.apiKey) {
   if (emu) { connectAuthEmulator(auth, emu.auth, { disableWarnings: true }); connectFirestoreEmulator(db, emu.host, emu.port); }
   const api = makeApi(fb, auth, db, { authEmu: emu && emu.auth });
   setupUI(api);
-  if ('serviceWorker' in navigator && !emu && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !emu && location.protocol === 'https:') {
+    // A new version takes over the worker; tell the page so it can offer a refresh.
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) dispatchEvent(new Event('tib-update')); });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const chk = () => reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); });
+      setInterval(chk, 20 * 60 * 1000);
+    }).catch(() => {});
+  }
 }

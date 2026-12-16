@@ -72,6 +72,28 @@ ok2(!$('[data-act=att]'), 'no attend question when A1 has nothing tomorrow');
 if ($('[data-act=att]')) { click('[data-act=att]'); await sleep(800); }
 go('#batch'); await until(() => text().length > 50, 'rep sees batch page');
 go('#admin'); await sleep(400); ok2(!text().includes('القرارات') , 'rep is not shown the admin board');
+// Offline: the status says so, a save goes on the phone and goes up when the net is back.
+const pill = () => W.document.getElementById('sync').textContent;
+await until(() => pill() === 'متحدّث', 'status shows up to date');
+const { disableNetwork, enableNetwork } = await import('firebase/firestore');
+await disableNetwork(db);
+await until(() => pill().startsWith('مفيش نت'), 'status shows no connection');
+go('#rep'); await sleep(300);
+const offBtn = [...W.document.querySelectorAll('details [data-act=none]')][0];
+const n1 = ui._S.entries.length;
+if (offBtn) { offBtn.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n1 + 1, 'offline note shows at once'); }
+ok2(W.document.getElementById('toast').textContent.includes('أول ما النت يرجع'), 'toast says it will upload later');
+const fu = await Promise.race([api.uploadFile(new Blob([new Uint8Array(1_500_000)]), 'pdf', 'x.pdf', null), sleep(3000).then(() => null)]);
+ok2(fu && fu.id, 'offline file is kept without waiting');
+await until(() => pill() === 'مفيش نت، فيه حاجات مستنية', 'status shows things waiting');
+await enableNetwork(db);
+const up = await Promise.race([fu.done.then(() => true), sleep(15000).then(() => false)]);
+ok2(up, 'the file goes up once back online');
+await until(() => pill() === 'متحدّث', 'status back to up to date', 15000);
+const { getDocFromServer } = await import('firebase/firestore');
+const lastE = ui._S.entries.find(e => e.r === 'r_1' && !e.at) || ui._S.entries[ui._S.entries.length - 1];
+ok2((await getDocFromServer(doc(db, 'entries', lastE.id))).exists(), 'offline note reached the server');
+
 function ok2(c, m) { if (c) console.log('  ok  ' + m); else { fails++; console.log('  FAIL ' + m); } }
 
 console.log(errors.length ? 'errors:\n' + errors.slice(0, 10).join('\n') : 'no page errors');

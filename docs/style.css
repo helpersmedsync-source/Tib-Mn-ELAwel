@@ -124,3 +124,9 @@ button.file{background:transparent}
 #pdfPages canvas{display:block;background:#fff;border-radius:6px;margin:0 auto 12px;max-width:100%;height:auto}
 details summary{padding:6px 0}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}.leaf.pop{animation:none}}
+
+.hr{display:flex;align-items:center;gap:8px}
+.sync{font:inherit;font-size:12px;border:0;border-radius:99px;padding:3px 10px 3px 9px;background:#ffffff1f;color:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.sync::before{content:"";width:8px;height:8px;border-radius:50%;background:#9aa3b8}
+.sync.ok::before{background:#5fd38d}.sync.up::before{background:#f2c14e}.sync.off::before{background:#f08a5d}
+.sync.new{background:#fff;color:var(--deep);font-weight:600}.sync.new::before{background:#3b82f6}

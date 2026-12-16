@@ -1,7 +1,7 @@
 // Firebase layer: listeners and every write the screens make.
 import { initializeApp, deleteApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, connectAuthEmulator } from 'firebase/auth';
-import { doc, collection, onSnapshot, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, increment, Bytes, serverTimestamp, deleteField, documentId } from 'firebase/firestore';
+import { doc, collection, onSnapshot, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, increment, Bytes, serverTimestamp, deleteField, documentId, waitForPendingWrites } from 'firebase/firestore';
 import * as L from './logic.js';
 
 const CH = 900000;
@@ -37,7 +37,7 @@ export function makeApi(app, auth, db, opts = {}) {
   function watchPublic(today, cb) {
     const since = L.addD(today, -28);
     const un = [
-      onSnapshot(R('meta', 'cfg'), s => cb('cfg', s.exists() ? s.data() : null), e => cb('err', e)),
+      onSnapshot(R('meta', 'cfg'), { includeMetadataChanges: true }, s => { setCache(s.metadata.fromCache); cb('cfg', s.exists() ? s.data() : null); }, e => cb('err', e)),
       onSnapshot(R('meta', 'owner'), s => cb('owner', s.exists() ? s.data() : null), e => cb('err', e)),
       onSnapshot(R('pub', 'login'), s => cb('login', s.exists() ? s.data() : { g: {}, a: {} }), e => cb('err', e)),
       onSnapshot(R('pub', 'tree'), s => cb('tree', s.exists() ? s.data() : { L: [] }), e => cb('err', e)),
@@ -94,6 +94,18 @@ export function makeApi(app, auth, db, opts = {}) {
     await b2.commit();
   }
 
+  // ---------- sync status: is this phone talking to the server, and is anything still waiting to upload? ----------
+  let syncCb = () => {}, cache = true, pend = false, gen = 0;
+  const syncState = () => ({ online: (typeof navigator === 'undefined' || navigator.onLine !== false) && !cache, pending: pend });
+  function setCache(v) { if (v !== cache) { cache = v; syncCb(); } }
+  function bump() {
+    // Only show "uploading" if the writes take a moment, so a quick save doesn't flicker.
+    const my = ++gen; let done = false;
+    const t = setTimeout(() => { if (!done && my === gen && !pend) { pend = true; syncCb(); } }, 400);
+    waitForPendingWrites(db).then(() => { done = true; clearTimeout(t); if (my === gen && pend) { pend = false; syncCb(); } }).catch(() => {});
+  }
+  const onSync = cb => { syncCb = cb; cb(); };
+
   // ---------- rep actions ----------
   const stamp = () => ({ at: serverTimestamp() });
   function logEntry(e) { const id = newId('entries'); return { id, done: setDoc(R('entries', id), { ...e, by: uid(), ...stamp() }) }; }
@@ -104,12 +116,13 @@ export function makeApi(app, auth, db, opts = {}) {
     const fid = newId('files');
     const buf = new Uint8Array(await blob.arrayBuffer());
     const n = Math.max(1, Math.ceil(buf.length / CH));
-    await setDoc(R('files', fid), { k, name, type: blob.type || '', size: buf.length, n, by: uid(), pub: false, at: serverTimestamp() });
+    // Not awaited one by one: Firestore keeps the pieces on the phone and sends them in order, now or when the net comes back.
+    const ws = [setDoc(R('files', fid), { k, name, type: blob.type || '', size: buf.length, n, by: uid(), pub: false, at: serverTimestamp() })];
     for (let i = 0; i < n; i++) {
-      await setDoc(R('files', fid, 'c', String(i).padStart(3, '0')), { b: Bytes.fromUint8Array(buf.subarray(i * CH, (i + 1) * CH)) });
+      ws.push(setDoc(R('files', fid, 'c', String(i).padStart(3, '0')), { b: Bytes.fromUint8Array(buf.subarray(i * CH, (i + 1) * CH)) }));
       onProgress && onProgress((i + 1) / n);
     }
-    return { id: fid, k, name };
+    return { id: fid, k, name, done: Promise.all(ws) };
   }
   async function getFileBlob(fid) {
     const m = await getDoc(R('files', fid));
@@ -238,7 +251,7 @@ export function makeApi(app, auth, db, opts = {}) {
   }
 
   return {
-    auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid,
+    auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump,
     watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
     logEntry, reportLms, setAtt, uploadFile, getFileBlob,
     decide, undecide, setLms, addSession, addSessions, delSession, flower, unflower, setCfg,

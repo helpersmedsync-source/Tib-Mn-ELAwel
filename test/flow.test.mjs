@@ -103,7 +103,8 @@ await denied(updateDoc(doc(rep1.db, 'members', rep1.uid()), { role: 'owner' }), 
 await denied(setDoc(doc(rep1.db, 'entries', 'fake'), { s: 't1', r: r2.id, k: 'none', d: TODAY }), 'rep cannot log in another rep\'s name');
 
 const blob = new Blob([new Uint8Array(2_000_000).map((_, i) => i % 251)], { type: 'audio/webm' });
-const f = await rep1.uploadFile(blob, 'voice', 'تسجيل', null);
+const fu = await rep1.uploadFile(blob, 'voice', 'تسجيل', null);
+await fu.done; const f = { id: fu.id, k: fu.k, name: fu.name };
 ok(f.id, 'rep uploads a 2 MB voice note (3 pieces)');
 const back = await rep2.getFileBlob(f.id);
 ok(back && back.size === 2_000_000, 'another rep reads it back whole');

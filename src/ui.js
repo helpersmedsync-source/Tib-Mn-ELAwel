@@ -44,7 +44,27 @@ function errMsg(e) {
   if (c.includes('owner-exists')) return 'فيه مالك متسجل خلاص';
   return 'حصلت مشكلة، جرب تاني (' + c.slice(0, 40) + ')';
 }
-async function run(p, ok) { try { const v = await p; if (ok) toast(ok); return v; } catch (e) { console.error(e); toast(errMsg(e)); return undefined; } }
+const OFFQ = '، وهيترفع لوحده أول ما النت يرجع';
+const offNow = () => !api.syncState().online;
+async function run(p, ok) {
+  // With no connection Firestore keeps the change on the phone and only answers once it reaches the server, so don't wait for it.
+  if (offNow()) { Promise.resolve(p).catch(e => { console.error(e); toast(errMsg(e)); }); if (ok) toast(ok + OFFQ); return undefined; }
+  try { const v = await p; if (ok) toast(ok); return v; } catch (e) { console.error(e); toast(errMsg(e)); return undefined; }
+}
+// ---------- the small status in the header ----------
+let newVer = false;
+function paintSync() {
+  const el = document.getElementById('sync'); if (!el || !api) return;
+  const { online, pending } = api.syncState();
+  const [cls, txt] = newVer ? ['new', 'نسخة جديدة: دوس هنا'] : !online ? ['off', pending ? 'مفيش نت، فيه حاجات مستنية' : 'مفيش نت'] : pending ? ['up', 'بيرفع…'] : ['ok', 'متحدّث'];
+  el.className = 'sync ' + cls; el.textContent = txt; el.hidden = false;
+}
+function syncInfo() {
+  if (newVer) { location.reload(); return; }
+  const { online, pending } = api.syncState();
+  toast(!online ? 'مفيش نت دلوقتي. إنت شايف آخر حاجة اتحملت، واللي تسجله بيتحفظ على موبايلك ويترفع لوحده أول ما النت يرجع والتطبيق مفتوح.'
+    : pending ? 'متوصل، وبيرفع آخر حاجات سجلتها.' : 'متوصل، وكل اللي قدامك هو آخر حاجة، وكل اللي سجلته اترفع.');
+}
 
 // ---------- files ----------
 const URLS = new Map();
@@ -149,7 +169,11 @@ function formHtml(kind, sid) {
 async function uploadPend() {
   const out = [];
   const all = pend.files.slice(); if (pend.photo) all.push(pend.photo);
-  for (const f of all) out.push(await api.uploadFile(f.blob, f.k, f.name, p => { const b = document.querySelector('[data-act=submit]'); if (b) b.textContent = 'بيرفع… ' + Math.round(p * 100) + '%'; }));
+  for (const f of all) {
+    const u = await api.uploadFile(f.blob, f.k, f.name, p => { const b = document.querySelector('[data-act=submit]'); if (b) b.textContent = 'بيرفع… ' + Math.round(p * 100) + '%'; });
+    u.done.catch(x => toast(errMsg(x)));
+    out.push({ id: u.id, k: u.k, name: u.name });
+  }
   return out;
 }
 
@@ -449,6 +473,11 @@ let unMember = null, unMe = null, recT = 0;
 function schedReconcile() { clearTimeout(recT); recT = setTimeout(() => { if (S.me && S.loaded.sessions && S.loaded.entries && S.loaded.dec && S.loaded.lms && S.loaded.reps) api.reconcile(S, TODAY()).catch(() => {}); }, 1500); }
 export function setup(theApi) {
   api = theApi;
+  api.onSync(paintSync);
+  window.addEventListener('online', () => { paintSync(); api.bump(); });
+  window.addEventListener('offline', paintSync);
+  window.addEventListener('tib-update', () => { newVer = true; paintSync(); });
+  api.bump();
   api.watchPublic(TODAY(), (k, v) => { if (k === 'err') { console.warn(v); return; } S[k] = v; later(); if (k === 'pubItems' || k === 'tree') schedReconcile(); });
   api.onAuth(user => {
     S.user = user; if (unMe) { unMe(); unMe = null; } if (unMember) { unMember(); unMember = null; }
@@ -472,6 +501,8 @@ function wire() {
     // Phones keep the keyboard's field focused when a button is tapped; let go of it so the screen can update.
     const fa = document.activeElement; if (fa && fa !== b && app().contains(fa) && /^(INPUT|TEXTAREA|SELECT)$/.test(fa.tagName)) fa.blur();
     const a = b.dataset.act, sid = b.dataset.s;
+    if (a === 'sync') { syncInfo(); return; }
+    setTimeout(() => api.bump(), 0);
     if (!['rdel', 'adel', 'delS'].includes(a)) delArm = null;
     const r = meRep();
     const log = (k, extra) => {
@@ -508,8 +539,8 @@ function wire() {
         return;
       }
       case 'out': stopRec(false); openF = null; await api.out(); location.hash = '#rep'; return;
-      case 'none': { const g = log('none'); toast('شكرا يا ' + fn(r) + '، اتسجل إن مفيش جديد' + g()); break; }
-      case 'confirm': { const g = log('confirm'); toast('شكرا، كده اتأكدت' + g()); break; }
+      case 'none': { const g = log('none'); toast('شكرا يا ' + fn(r) + '، اتسجل إن مفيش جديد' + (offNow() ? OFFQ : '') + g()); break; }
+      case 'confirm': { const g = log('confirm'); toast('شكرا، كده اتأكدت' + (offNow() ? OFFQ : '') + g()); break; }
       case 'open': openF = { s: sid || null, k: b.dataset.k }; pend = newPend(); break;
       case 'cancel': stopRec(false); openF = null; pend = null; break;
       case 'tag': { const v = b.dataset.v, i = pend.tags.indexOf(v); i < 0 ? pend.tags.push(v) : pend.tags.splice(i, 1); break; }
@@ -519,7 +550,6 @@ function wire() {
       case 'rec': toggleRec(); return;
       case 'submit': {
         const k = b.dataset.k;
-        if ((pend.files.length || pend.photo) && !navigator.onLine) { toast('محتاج نت عشان ترفع الملفات'); return; }
         busy = true; render(true);
         let files = [];
         try { files = await uploadPend(); } catch (x) { busy = false; render(true); toast(errMsg(x)); return; }
@@ -527,10 +557,10 @@ function wire() {
         if (k === 'lms') {
           const g0 = L.growth(r, S.entries, S.lms);
           api.reportLms({ r: r.id, subj: pend.subj, lt: pend.lt, t: pend.text.trim(), files, d: TODAY(), tm: nowT() }).done.catch(x => toast(errMsg(x)));
-          toast('اتبعت ' + lA() + '. شكرا إنك واخد بالك' + (L.growth(r, S.entries, S.lms) > g0 ? '، وورقتك كبرت' : ''));
+          toast((offNow() ? 'اتحفظت على موبايلك' + OFFQ : 'اتبعت ' + lA() + '. شكرا إنك واخد بالك') + (L.growth(r, S.entries, S.lms) > g0 ? '، وورقتك كبرت' : ''));
         } else {
           const g = log(k, { tags: pend.tags.slice(), t: pend.text.trim(), files });
-          toast((k === 'differ' ? 'اتبعت ' + lA() + ' يأكدوا قبل ما يتنشر' : 'شكرا يا ' + fn(r) + '، كده الدفعة كلها هتعرف') + g());
+          toast(offNow() ? 'اتحفظت على موبايلك' + OFFQ + g() : (k === 'differ' ? 'اتبعت ' + lA() + ' يأكدوا قبل ما يتنشر' : 'شكرا يا ' + fn(r) + '، كده الدفعة كلها هتعرف') + g());
         }
         openF = null; pend = null; break;
       }
