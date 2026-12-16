@@ -202,7 +202,11 @@ function taskCard(s, r) {
       const ch = es.some(e => e.k === 'change' || e.k === 'add');
       act = ch ? '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، أكد</button><button class="btn" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">كلامي مختلف</button></div>'
         : '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، مفيش جديد</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">لأ، فيه تغيير</button></div>';
-    } else if (mine) act = '<p class="done">إنت سجلت دي، شكرا' + (stt === 'wait' ? '. مستنيين حد من زمايلك يأكد' : '') + '</p>';
+    } else if (mine) {
+      const back = !S.dec[s.id] && es.some(e => e.r === r.id && L.UNDOABLE.includes(e.k));
+      act = '<p class="done">إنت سجلت دي، شكرا' + (stt === 'wait' ? '. مستنيين حد من زمايلك يأكد' : '') + '</p>' +
+        (back ? '<div class="row"><button class="btn ghost" data-act="undonone" data-s="' + s.id + '">' + (es.some(e => e.k === 'change' || e.k === 'add') && !es.some(e => e.r === r.id && e.k === 'none') ? 'أكدت بالغلط؟ رجّعها' : 'دوست مفيش جديد بالغلط؟ رجّعها') + '</button></div>' : '');
+    }
     else if (stt === 'later') act = '<div class="row"><button class="btn ghost" data-act="open" data-k="change" data-s="' + s.id + '">فيه تغيير؟ سجله من دلوقتي</button></div>';
     else if (stt === 'flag') act = '<p class="sm mute">فيه كلامين مختلفين، و' + wA() + ' هيأكدوا قبل ما تتنشر.</p>';
     else if (stt === 'pub' || stt === 'none') act = '<p class="done">' + (stt === 'pub' ? 'اتنشرت للدفعة' : 'اتأكد إن مفيش جديد') + '</p><div class="row"><button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button></div>';
@@ -596,6 +600,14 @@ function wire() {
       case 'none': { const g = log('none'); toast('شكرا يا ' + fn(r) + '، اتسجل إن مفيش جديد' + (offNow() ? OFFQ : '') + g()); break; }
       case 'confirm': { const g = log('confirm'); toast('شكرا، كده اتأكدت' + (offNow() ? OFFQ : '') + g()); break; }
       case 'open': openF = { s: sid || null, k: b.dataset.k }; pend = newPend(); break;
+      case 'undonone': {
+        if (S.dec[sid]) { toast(wA() + ' حسموا الحصة دي خلاص. لو فيه تغيير، ضيفه بـ "أضيف حاجة".'); break; }
+        const mineX = S.entries.filter(e => e.s === sid && e.r === r.id && L.UNDOABLE.includes(e.k));
+        mineX.forEach(e => api.logEntry({ s: sid, r: r.id, k: 'undo', of: e.id, tags: [], t: '', d: TODAY(), tm: nowT(), files: [] }).done.catch(x => toast(errMsg(x))));
+        openF = { s: sid, k: 'change' }; pend = newPend();
+        toast('رجعناها. اكتب التغيير تحت، أو دوس مفيش جديد تاني لو غيرت رأيك');
+        break;
+      }
       case 'cancel': stopRec(false); openF = null; pend = null; break;
       case 'tag': { const v = b.dataset.v, i = pend.tags.indexOf(v); i < 0 ? pend.tags.push(v) : pend.tags.splice(i, 1); break; }
       case 'lt': pend.lt = b.dataset.v; break;

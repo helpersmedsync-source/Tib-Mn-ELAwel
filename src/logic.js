@@ -39,6 +39,13 @@ export const addD = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); 
 export const etext = e => e.t || (e.tags || []).join('، ');
 
 // One session's state, from the entries logged on it and any admin decision.
+// A leader can take back their own "nothing new" (or a confirm) tapped by mistake.
+// That's saved as an 'undo' entry naming it; both drop out everywhere, so counts and reminders follow.
+export const UNDOABLE = ['none', 'confirm'];
+export function liveEntries(all) {
+  const gone = new Set(all.filter(e => e.k === 'undo' && e.of).map(e => e.r + '|' + e.of));
+  return all.filter(e => e.k !== 'undo' && !gone.has(e.r + '|' + e.id));
+}
 export function status(s, es, dec, today) {
   if (dec) return dec.none ? 'none' : 'pub';
   if (!es.length) return s.d > today ? 'later' : 'missing';

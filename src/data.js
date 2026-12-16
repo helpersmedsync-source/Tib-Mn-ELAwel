@@ -56,7 +56,7 @@ export function makeApi(app, auth, db, opts = {}) {
       list('reps', C('reps')),
       list('admins', C('admins')),
       list('sessions', query(C('sessions'), where('d', '>=', since))),
-      list('entries', query(C('entries'), where('d', '>=', since))),
+      live((okd, bad) => onSnapshot(query(C('entries'), where('d', '>=', since)), s => { okd(); cb('entries', L.liveEntries(s.docs.map(d => ({ id: d.id, ...d.data() })))); }, bad), e => cb('err', e)),
       list('lms', query(C('lms'), where('d', '>=', since))),
       list('dec', C('dec')),
       list('att', query(C('att'), where('d', '>=', L.addD(today, -1)))),

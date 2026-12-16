@@ -95,7 +95,9 @@ async function main() {
   const sessions = await all(db.collection('sessions').where('d', '>=', from).where('d', '<=', tomorrow));
   const ids = sessions.filter(s => s.d <= today).map(s => s.id);
   const entries = [];
-  for (let i = 0; i < ids.length; i += 30) entries.push(...await all(db.collection('entries').where('s', 'in', ids.slice(i, i + 30))));
+  const raw = [];
+  for (let i = 0; i < ids.length; i += 30) raw.push(...await all(db.collection('entries').where('s', 'in', ids.slice(i, i + 30))));
+  entries.push(...L.liveEntries(raw));
   const dec = {};
   for (const id of ids) { const d = await db.doc('dec/' + id).get(); if (d.exists) dec[id] = d.data(); }
   const reps = await all(db.collection('reps'));

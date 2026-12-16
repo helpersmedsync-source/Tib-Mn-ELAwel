@@ -1,5 +1,6 @@
 // The 9 PM reminder: who gets one, checked against the emulator with no real sending.
 import { plan, planAdmin } from '../scripts/remind.mjs';
+import { liveEntries } from '../src/logic.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : '  FAIL ') + m); if (!c) fails++; };
 const today = '2026-12-16', tomorrow = '2026-12-17';
 const reps = [{ id: 'r1', name: 'سارة علي', g: 'A1' }, { id: 'r2', name: 'عمر', g: 'B6' }, { id: 'r3', name: 'منى', g: 'C2' }, { id: 'r4', name: 'قديم', g: 'A2', off: 1 }];
@@ -28,6 +29,10 @@ m = plan({ ...base, entries: [], att: { 'r2_2026-12-17': { v: true } } });
 ok(of('u2') && of('u2').body.includes('ANA') && !of('u2').body.includes('بكرة'), 'answered tomorrow but today not logged: still reminded to log: ' + (of('u2') || {}).body);
 m = plan({ ...base, entries: [{ s: 's2', r: 'r1', k: 'none' }, { s: 's2', r: 'r2', k: 'none' }], att: {} });
 ok(of('u2') && of('u2').body.includes('بكرة') && !of('u2').body.includes('فاضلك'), 'logged today but tomorrow not answered: still asked about tomorrow: ' + (of('u2') || {}).body);
+// A "nothing new" taken back counts as not logged.
+m = plan({ ...base, entries: liveEntries([{ id: 'e1', s: 's1', r: 'r1', k: 'none' }, { id: 'e2', s: 's2', r: 'r1', k: 'none' }, { id: 'e3', s: 's2', r: 'r1', k: 'undo', of: 'e2' }]), att: {} });
+ok(of('u1') && of('u1').body.includes('ANA'), 'leader who took back a nothing-new is reminded about that session: ' + (of('u1') || {}).body);
+ok(liveEntries([{ id: 'e1', s: 's1', r: 'r1', k: 'none' }, { id: 'x', s: 's1', r: 'r2', k: 'undo', of: 'e1' }]).length === 1, "a leader cannot take back someone else's entry");
 // The 10 PM note for admins.
 const mem2 = { ...members, u8: { role: 'admin', id: 'a1' }, u7: { role: 'admin', id: 'a2' } };
 const push2 = { ...push, u8: { t: 't8' } };

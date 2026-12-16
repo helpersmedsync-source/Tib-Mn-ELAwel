@@ -67,6 +67,12 @@ const acts = [...W.document.querySelectorAll('#app [data-act]')].map(b => b.data
 console.log('       rep buttons: ' + [...new Set(acts)].join(' '));
 const nb = $('[data-act=none]'); const before = ui._S.entries.length; click('[data-act=none]');
 await until(() => ui._S.entries.length === before + 1, 'rep taps "no change" and it is saved');
+{ const sidU = nb.dataset.s; await until(() => !!$('[data-act=undonone][data-s="' + sidU + '"]'), 'rep sees a button to take back the "no change"');
+  click('[data-act=undonone][data-s="' + sidU + '"]');
+  await until(() => !ui._S.entries.some(e => e.s === sidU && e.k === 'none'), 'after taking it back the session is open to log again');
+  ok2(!!W.document.querySelector('#app textarea'), 'the change form opens right away');
+  click('[data-act=cancel]'); await until(() => !!$('[data-act=none][data-s="' + sidU + '"]'), 'the session shows its buttons again');
+  const b0 = ui._S.entries.length; click('[data-act=none][data-s="' + sidU + '"]'); await until(() => ui._S.entries.length === b0 + 1, 'rep can log "no change" again'); }
 ok2(text().includes('باقي حصصك الأسبوع ده'), "rep sees the rest of their own week first");
 ok2(!!$('details[data-k=restwk]') && !$('details[data-k=restwk]').open, "the batch's other sessions sit in a folded list");
 const pastBtn = $('#mywk [data-act=none]');
