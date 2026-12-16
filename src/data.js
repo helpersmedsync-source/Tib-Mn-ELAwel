@@ -106,6 +106,29 @@ export function makeApi(app, auth, db, opts = {}) {
   }
   const onSync = cb => { syncCb = cb; cb(); };
 
+  // ---------- 9 PM reminder: this phone's notification address ----------
+  const pushReady = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  async function enablePush(vapidKey) {
+    const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
+    if (!(await isSupported())) throw Object.assign(new Error('push'), { code: 'push/unsupported' });
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw Object.assign(new Error('push'), { code: 'push/denied' });
+    const reg = await navigator.serviceWorker.ready;
+    const t = await getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration: reg });
+    await setDoc(R('push', uid()), { t, on: true, at: serverTimestamp() });
+    return t;
+  }
+  async function refreshPush(vapidKey, known) {
+    // On each open, if the phone already allowed notifications, keep the saved address current.
+    if (!pushReady() || Notification.permission !== 'granted' || !uid()) return null;
+    const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
+    if (!(await isSupported())) return null;
+    const t = await getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration: await navigator.serviceWorker.ready });
+    if (t && t !== known) await setDoc(R('push', uid()), { t, on: true, at: serverTimestamp() });
+    return t;
+  }
+  const disablePush = () => deleteDoc(R('push', uid()));
+
   // ---------- rep actions ----------
   const stamp = () => ({ at: serverTimestamp() });
   function logEntry(e) { const id = newId('entries'); return { id, done: setDoc(R('entries', id), { ...e, by: uid(), ...stamp() }) }; }
@@ -256,7 +279,7 @@ export function makeApi(app, auth, db, opts = {}) {
   }
 
   return {
-    auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump,
+    auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump, pushReady, enablePush, refreshPush, disablePush,
     watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
     logEntry, reportLms, setAtt, uploadFile, getFileBlob,
     decide, undecide, setLms, addSession, addSessions, delSession, flower, unflower, setCfg,

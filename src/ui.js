@@ -1,4 +1,5 @@
 import * as L from './logic.js';
+import { readPhoto } from './schedocr.js';
 
 const S = { cfg: null, owner: undefined, login: { g: {}, a: {} }, tree: { L: [] }, pubItems: [], user: undefined, me: undefined, reps: [], admins: [], sessions: [], entries: [], lms: [], dec: {}, att: {}, codes: {}, loaded: {} };
 let api = null;
@@ -269,7 +270,22 @@ function vRep() {
     (today.length ? today.map(s => taskCard(s, r)).join('') : '<div class="card mute">مفيش حاجة عليك النهارده.</div>') +
     (past.length ? '<details' + (openF && past.some(s => s.id === openF.s) ? ' open' : '') + '><summary class="sm"><b>كل حصص الأسبوع (' + past.length + ')</b>: ضيف ملاحظة أو تغيير على أي حصة، حتى لو مش جروبك</summary>' + past.map(s => taskCard(s, r)).join('') + '</details>' : '') +
     (openF && openF.k === 'lms' ? formHtml('lms') : '<div class="row"><button class="btn ghost" data-act="open" data-k="lms">شفت حاجة على الـ LMS؟ بلّغ عنها</button></div>') +
-    (!busyTmr ? '' : '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>');
+    (!busyTmr ? '' : '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>') + pushCard();
+}
+
+// The 9 PM reminder: shown only once the site has a web push key.
+const VAPID = () => (window.TIB_CONFIG || {}).vapidKey;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+let pushBusy = false;
+function pushCard() {
+  if (!VAPID()) return '';
+  const box = (body, btn) => '<div class="card" style="margin-top:20px"><h3>تذكير الساعة 9 بالليل</h3><p class="sm mute">' + body + '</p>' + (btn || '') + '</div>';
+  if (isIOS() && !standalone()) return box('عشان يوصلك تذكير على الموبايل لو فيه حصة لسه متسجلتش، ضيف الموقع على الشاشة الرئيسية الأول: دوس Share وبعدين Add to Home Screen، وافتحه من الأيقونة.');
+  if (!api.pushReady()) return '';
+  if (Notification.permission === 'denied') return box('التنبيهات مقفولة للموقع ده. تقدر تفتحها من إعدادات الموبايل لو حبيت.');
+  if (Notification.permission === 'granted' && LS.get('push')) return box('شغال. لو فيه حصة عليك لسه متسجلتش، هيوصلك تنبيه الساعة 9 بالليل.', '<div class="row"><button class="btn ghost" data-act="pushoff">وقّف التذكير</button></div>');
+  return box('لو فيه حصة عليك لسه متسجلتش، يوصلك تنبيه الساعة 9 بالليل. مش هيوصلك حاجة لو كله متسجل.', '<div class="row"><button class="btn pri" data-act="pushon"' + (pushBusy ? ' disabled' : '') + '>' + (pushBusy ? 'بيتفعّل…' : 'فعّل التذكير') + '</button></div>');
 }
 
 // ---------- sign-in / setup ----------
@@ -355,7 +371,7 @@ function vSettings() {
       }).join('') : '<p class="mute">لسه مفيش أدمنز غيرك.</p>') +
       '<h3 style="margin-top:14px">ضيف أدمن</h3><div class="grid2"><label class="f">الاسم<input type="text" id="aN" maxlength="30"></label><label class="f">اسم دخول بالإنجليزي<input type="text" id="aU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="nadine"></label></div><div class="row"><button class="btn dk" data-act="aadd">ضيف واعمله كود</button></div></div>' : '');
 }
-let thanks = true, ownFor = null;
+let thanks = true, ownFor = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
 function summary(withThanks) {
   const T = TODAY(), from = L.addD(T, -6);
   const pubs = S.sessions.filter(s => s.d >= from && s.d <= T && stOf(s) === 'pub').sort(L.byTime);
@@ -417,7 +433,9 @@ function vAdmin() {
     '<label class="f">الساعة<input type="time" id="aH" value="08:30"></label>' +
     '<label class="f">لمين<select id="aW"><option>A</option><option>B</option><option>C</option>' + [1, 2, 3, 4, 5].map(t => '<option value="' + t + '">مجموعات ' + t + ' و' + (t + 5) + '</option>').join('') + '</select></label>' +
     '<label class="f">المكان<input type="text" id="aR" placeholder="Buss.111"></label></div><div class="row"><button class="btn dk" data-act="addS">ضيف</button></div>' +
-    '<details style="margin-top:12px"><summary class="sm" style="cursor:pointer;font-weight:600">الصق جدول أسبوع كامل</summary><p class="sm mute">سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5)، المكان.</p><textarea id="bulk" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111"></textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>' +
+    '<details style="margin-top:12px"' + (bulkOpen ? ' open' : '') + '><summary class="sm" style="cursor:pointer;font-weight:600">ضيف جدول أسبوع كامل، من صورة أو نص</summary>' +
+    '<div class="row"><label class="file">' + (ocrBusy ? esc(ocrBusy) : 'ارفع صورة الجدول') + '<input type="file" accept="image/*" data-in="schedphoto"' + (ocrBusy ? ' disabled' : '') + '></label></div>' +
+    (ocrNote ? '<p class="sm" style="background:var(--okbg);padding:8px 10px;border-radius:10px">' + ocrNote + '</p>' : '') + '<p class="sm mute">أو اكتب/الصق بنفسك: سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5)، المكان.</p><textarea id="bulk" data-in="bulktxt" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111">' + esc(bulkTxt) + '</textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>' +
     '<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>';
 }
 
@@ -490,7 +508,8 @@ export function setup(theApi) {
     S.me = user ? undefined : null; S.loaded = {}; S.codes = {};
     if (user) unMe = api.watchMe(me => {
       const same = S.me && me && S.me.role === me.role && S.me.id === me.id;
-      S.me = me; if (!same) { if (unMember) unMember(); unMember = null; S.loaded = {}; if (me) unMember = api.watchMember(me, TODAY(), (k, v) => { if (k === 'err') { console.warn(v); return; } S[k] = k === 'dec' ? Object.fromEntries(v.map(d => [d.id, d])) : k === 'att' ? Object.fromEntries(v.map(d => [d.id, d])) : v; S.loaded[k] = true; later(); schedReconcile(); }); }
+      S.me = me; if (!same && me && me.role === 'rep' && VAPID()) api.refreshPush(VAPID(), LS.get('push')).then(t => { if (t) LS.set('push', t); }).catch(() => {});
+      if (!same) { if (unMember) unMember(); unMember = null; S.loaded = {}; if (me) unMember = api.watchMember(me, TODAY(), (k, v) => { if (k === 'err') { console.warn(v); return; } S[k] = k === 'dec' ? Object.fromEntries(v.map(d => [d.id, d])) : k === 'att' ? Object.fromEntries(v.map(d => [d.id, d])) : v; S.loaded[k] = true; later(); schedReconcile(); }); }
       later();
     });
     later();
@@ -545,6 +564,13 @@ function wire() {
         return;
       }
       case 'out': stopRec(false); openF = null; await api.out(); location.hash = '#rep'; return;
+      case 'pushon': {
+        pushBusy = true; render(true);
+        try { const t = await api.enablePush(VAPID()); LS.set('push', t); toast('تمام، التذكير اتفعّل'); }
+        catch (x) { const c = String(x && x.code || ''); toast(c === 'push/denied' ? 'التنبيهات اترفضت. تقدر تفتحها من إعدادات الموبايل.' : c === 'push/unsupported' ? 'الموبايل ده مش بيدعم التنبيهات من المواقع' : errMsg(x)); }
+        pushBusy = false; break;
+      }
+      case 'pushoff': await run(api.disablePush(), 'التذكير وقف'); LS.set('push', ''); break;
       case 'none': { const g = log('none'); toast('شكرا يا ' + fn(r) + '، اتسجل إن مفيش جديد' + (offNow() ? OFFQ : '') + g()); break; }
       case 'confirm': { const g = log('confirm'); toast('شكرا، كده اتأكدت' + (offNow() ? OFFQ : '') + g()); break; }
       case 'open': openF = { s: sid || null, k: b.dataset.k }; pend = newPend(); break;
@@ -602,7 +628,7 @@ function wire() {
         const { out, bad } = L.parseSchedule(document.getElementById('bulk').value);
         if (bad.length) { toast('فيه ' + bad.length + ' سطر مش مفهوم، أولهم: ' + bad[0].slice(0, 40)); return; }
         if (!out.length) { toast('الصق الجدول الأول'); return; }
-        await run(api.addSessions(out), 'اتضاف ' + out.length + ' حصة للجدول'); break;
+        await run(api.addSessions(out), 'اتضاف ' + out.length + ' حصة للجدول'); bulkTxt = ''; ocrNote = ''; bulkOpen = false; break;
       }
       case 'delS': if (delArm !== sid) { delArm = sid; break; } delArm = null; await run(api.delSession(sid), 'الحصة اتشالت من الجدول'); break;
       // reps
@@ -650,6 +676,22 @@ function wire() {
     const k = e.target.dataset.in; if (!k) return;
     const val = e.target.value;
     if (k === 'group') { LS.set('group', val); render(true); }
+    if (k === 'bulktxt') bulkTxt = val;
+    if (k === 'schedphoto' && e.target.files && e.target.files[0]) {
+      const f = e.target.files[0]; bulkOpen = true; ocrNote = '';
+      try {
+        const res = await readPhoto(f, TODAY(), m => { ocrBusy = m; render(true); });
+        const key = x => [x.d, x.t, x.subj, x.type, x.grp || x.ta].join('|');
+        const have = new Set(S.sessions.map(key));
+        const fresh = res.lines.filter(l => { const p = L.parseSchedule(l).out[0]; return !p || !have.has(key(p)); });
+        const dup = res.lines.length - fresh.length;
+        bulkTxt = (bulkTxt.trim() ? bulkTxt.trim() + '\n' : '') + fresh.join('\n');
+        ocrNote = !res.lines.length ? 'مقدرتش أقرا حصص من الصورة دي. جرب صورة أوضح للجدول، أو اكتبه تحت.'
+          : 'قريت ' + res.lines.length + ' حصة من الصورة' + (dup ? '، منهم ' + dup + ' موجودين في الجدول قبل كده فسيبتهم' : '') + '. راجع السطور تحت وصلّح أي غلط، وبعدين دوس ضيفهم.' +
+            (res.unread.length ? ' ومقدرتش أفهم: ' + esc(res.unread.slice(0, 3).join('، ')) : '');
+      } catch (x) { ocrNote = x && x.code === 'ocr/load' ? 'محتاج نت عشان أقرا الصورة.' : 'حصلت مشكلة وأنا بقرا الصورة. جرب تاني أو اكتب الجدول تحت.'; console.error(x); }
+      ocrBusy = ''; e.target.value = ''; render(true);
+    }
     if (k === 'only') { LS.set('only', e.target.checked ? '1' : '0'); render(true); }
     if (k === 'exam' && val) await run(api.setCfg({ exam: val, examSet: true }), 'اتظبط معاد الامتحان');
     if (k === 'mod' && val.trim()) await run(api.setCfg({ mod: val.trim() }), 'اتحفظ');

@@ -1,0 +1,26 @@
+# The 9 PM reminder for leaders. Free on GitHub Actions.
+# Runs at 18:00 and 19:00 UTC; the script sends once, at 9 PM Cairo time.
+name: 9 PM reminder
+on:
+  schedule:
+    - cron: '0 18,19 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Send now (1) instead of waiting for 9 PM'
+        default: '0'
+permissions:
+  contents: read
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-audit --no-fund firebase-admin@12
+      - run: node scripts/remind.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FORCE: ${{ github.event.inputs.force || '0' }}
