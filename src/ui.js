@@ -91,7 +91,9 @@ function linksHtml(l) {
   const one = (u, t) => '<a class="btn ghost" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + t + '</a>';
   return '<div class="row">' + (a ? one(a, 'لينك المحاضرة') : '') + (b ? one(b, 'التسجيل') : '') + '</div>';
 }
+function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, window.innerHeight * 0.7) + 'px'; }
 function hydrate() {
+  app().querySelectorAll('textarea:not([readonly])').forEach(t => { if (t.value) grow(t); });
   app().querySelectorAll('audio[data-f],img[data-f]').forEach(async el => {
     const u = await fileUrl(el.dataset.f);
     if (u) el.src = u; else { const n = document.createElement('span'); n.className = 'sm mute'; n.textContent = 'الملف ده مش متاح دلوقتي'; el.replaceWith(n); }
@@ -437,7 +439,7 @@ function vSettings() {
       }).join('') : '<p class="mute">لسه مفيش أدمنز غيرك.</p>') +
       '<h3 style="margin-top:14px">ضيف أدمن</h3><div class="grid2"><label class="f">الاسم<input type="text" id="aN" maxlength="30"></label><label class="f">اسم دخول بالإنجليزي<input type="text" id="aU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="nadine"></label></div><div class="row"><button class="btn dk" data-act="aadd">ضيف واعمله كود</button></div></div>' : '');
 }
-let updNote = '', thanks = true, ownFor = null, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
+let lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
 function summary(withThanks) {
   const T = TODAY(), from = L.addD(T, -6);
   const pubs = S.sessions.filter(s => s.d >= from && s.d <= T && stOf(s) === 'pub').sort(L.byTime);
@@ -486,7 +488,7 @@ function vAdmin() {
     const ad = S.admins.find(a => a.id === l.r), r = ad ? { name: ad.name, g: wA().replace(/^ال/, '') } : rep(l.r);
     return '<article class="card"><div class="th"><div><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">من ' + esc(fn(r)) + ' (' + esc(r.g) + ') · ' + rel(l.d) + ' ' + ft(l.tm) + '</div></div><span class="chip ' + (l.st === 'new' ? 'flag' : l.st === 'pub' ? 'pub' : l.st === 'contact' ? 'wait' : 'none') + '">' + lmsLab[l.st] + '</span></div>' +
       (lmsEdit === l.id
-        ? '<label class="f">الكلام<textarea id="leT">' + esc(l.t) + '</textarea></label><label class="f">لينك المحاضرة<input type="url" dir="ltr" id="leL" value="' + esc(l.link || '') + '"></label><label class="f">لينك التسجيل<input type="url" dir="ltr" id="leR" value="' + esc(l.recl || '') + '"></label><div class="row"><button class="btn pri" data-act="lmssave" data-id="' + l.id + '">احفظ</button><button class="btn ghost" data-act="lmscancel">إلغاء</button></div>'
+        ? '<label class="f">الكلام<textarea id="leT" data-in="leT">' + esc(lmsDraft.t) + '</textarea></label><label class="f">لينك المحاضرة<input type="url" dir="ltr" id="leL" data-in="leL" value="' + esc(lmsDraft.link) + '"></label><label class="f">لينك التسجيل<input type="url" dir="ltr" id="leR" data-in="leR" value="' + esc(lmsDraft.recl) + '"></label><div class="row"><button class="btn pri" data-act="lmssave" data-id="' + l.id + '">احفظ</button><button class="btn ghost" data-act="lmscancel">إلغاء</button></div>'
         : '<p>' + esc(l.t) + '</p>' + linksHtml(l) + attHtml(l.files) + '<div class="row"><button class="btn ghost" data-act="lmsedit" data-id="' + l.id + '">عدّل</button></div>') +
       (lmsEdit === l.id ? '' : l.st === 'new' || l.st === 'contact' ? '<div class="row"><button class="btn dk" data-act="lms" data-id="' + l.id + '" data-v="pub">انشرها للدفعة</button>' + (l.st === 'new' ? '<button class="btn" data-act="lms" data-id="' + l.id + '" data-v="contact">هنكلم الدكتور</button>' : '') + '<button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">مش محتاجة حاجة</button></div>' : l.st === 'pub' ? '<div class="row"><button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">شيلها من صفحة الدفعة</button></div>' : '') + '</article>';
   }).join('');
@@ -715,11 +717,11 @@ function wire() {
         await run(api.announceUpd(updNote.trim().slice(0, 120)), 'هيوصل للكل تنبيه إن فيه تحديث خلال دقايق'); updNote = ''; break;
       }
       case 'owncancel': ownFor = null; break;
-      case 'lmsedit': lmsEdit = b.dataset.id; break;
+      case 'lmsedit': { const l = S.lms.find(x => x.id === b.dataset.id); if (!l) return; lmsEdit = l.id; lmsDraft = { t: l.t || '', link: l.link || '', recl: l.recl || '' }; break; }
       case 'lmscancel': lmsEdit = null; break;
       case 'lmssave': {
-        const id = b.dataset.id, v = x => (document.getElementById(x) || {}).value || '';
-        const t = v('leT').trim(), link = v('leL').trim(), recl = v('leR').trim();
+        const id = b.dataset.id, t = lmsDraft.t.trim(), link = lmsDraft.link.trim(), recl = lmsDraft.recl.trim();
+        if (!t) { toast('اكتب الكلام الأول'); return; }
         if ((link && !L.safeUrl(link)) || (recl && !L.safeUrl(recl))) { toast('اللينك لازم يبدأ بـ https://'); return; }
         lmsEdit = null; await run(api.editLms(id, { t, link: L.safeUrl(link), recl: L.safeUrl(recl) }), 'اتحفظ'); break;
       }
@@ -794,6 +796,8 @@ function wire() {
     if (k === 'subj' && pend) pend.subj = e.target.value;
     if (k === 'msgt' && msgFor) { msgFor.t = e.target.value; const sb = document.querySelector('[data-act=msgsend]'); if (sb) sb.disabled = !msgFor.t.trim(); }
     if (k === 'updn') updNote = e.target.value;
+    if (k === 'leT' || k === 'leL' || k === 'leR') lmsDraft[{ leT: 't', leL: 'link', leR: 'recl' }[k]] = e.target.value;
+    if (e.target.tagName === 'TEXTAREA') grow(e.target);
     if ((k === 'lnk' || k === 'recl') && pend) { pend[k === 'lnk' ? 'link' : 'recl'] = e.target.value; const sb = document.querySelector('[data-act=submit]'); if (sb) sb.disabled = !formOk(openF.k); }
   });
   document.addEventListener('change', async e => {

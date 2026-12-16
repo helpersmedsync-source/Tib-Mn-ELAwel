@@ -48,6 +48,23 @@ ok2(W.document.querySelectorAll('.exrow').length === 3 && text().includes('ال�
 go('#batch'); await until(() => text().length > 50, 'batch page'); show('batch');
 ok2(!!$('.strip') && $('.strip').textContent.includes('امتحان الـ'), 'countdown shows the nearest exam: ' + ($('.strip') || {}).textContent);
 
+console.log('Owner edits a posted lecture note');
+{ const { doc: dd, setDoc: sd, collection: cc } = await import('firebase/firestore');
+  const me = ui._S.me;
+  await sd(dd(db, 'lms', 'patho1'), { r: me.id, subj: 'Pathology', lt: 'تسجيل محاضرة', t: 'سطر 1\nسطر 2\nسطر 3\nسطر 4\nسطر 5\nسطر 6\nسطر 7\nسطر 8', files: [], link: '', recl: '', d: '2026-12-16', tm: '15:44', st: 'pub', by: api.uid() });
+  go('#admin'); await until(() => !!$('[data-act=lmsedit][data-id=patho1]'), 'the note has an edit button');
+  ok2(text().includes('من Med'), 'shows it came from the owner, not a removed leader');
+  click('[data-act=lmsedit][data-id=patho1]'); await sleep(100);
+  const ta = () => $('#leT');
+  ok2(ta() && ta().value.startsWith('سطر 1'), 'edit box opens with the note');
+  ta().value = 'سطر 1 بعد التعديل\nسطر 2'; ta().dispatchEvent(new W.Event('input', { bubbles: true }));
+  const r = $('#leR'); r.value = 'https://example.com/rec'; r.dispatchEvent(new W.Event('input', { bubbles: true }));
+  ta().blur(); ui.render(); await sleep(100);
+  ok2(ta() && ta().value.startsWith('سطر 1 بعد التعديل'), 'what was typed survives a screen update');
+  click('[data-act=lmssave][data-id=patho1]');
+  await until(() => { const l = ui._S.lms.find(x => x.id === 'patho1'); return l && l.t.startsWith('سطر 1 بعد التعديل') && l.recl === 'https://example.com/rec'; }, 'the edit is saved');
+}
+
 console.log('Add an admin and a rep code from the screens');
 go('#settings'); await sleep(300);
 const reps = (await import('firebase/firestore')).getDocs;
