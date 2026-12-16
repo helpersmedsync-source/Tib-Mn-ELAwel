@@ -1,4 +1,4 @@
-# Quick notifications: confirm requests, confirmed changes for admins, leaders' messages, and the owner's update notice.
+# Quick notifications: confirm requests, confirmed changes for admins, leaders' messages, and the owner's update notice. (schedule re-registered Dec 16)
 # Every 5 minutes (GitHub may run it a few minutes late). Free on a public repository.
 name: Quick notifications
 on:

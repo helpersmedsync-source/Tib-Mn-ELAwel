@@ -158,6 +158,25 @@ if ($('[data-act=att]')) { click('[data-act=att]'); await sleep(800); }
   await until(() => ui._S.lms.length === l0 + 1, 'leader adds a recorded lecture');
   const nl = ui._S.lms.find(l => l.t === 'نوتس المحاضرة');
   ok2(nl && nl.recl === 'https://example.com/rec' && !nl.link && nl.lt === 'تسجيل محاضرة', 'the recording link is kept and a bad link is dropped'); }
+// A leader adds a lecture with a PDF and a voice file from the phone's file picker.
+{ click('[data-act=open][data-k=lms]'); await sleep(100);
+  const set = (q, v) => { const el = W.document.querySelector(q); el.value = v; el.dispatchEvent(new W.Event('input', { bubbles: true })); };
+  const pick = async (k, file) => { const el = W.document.querySelector('[data-in=' + k + ']'); Object.defineProperty(el, 'files', { value: [file], configurable: true }); el.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(150); };
+  click('[data-act=lt][data-v="تسجيل محاضرة"]'); await sleep(50);
+  set('#app textarea[data-in=text]', 'محاضرة بملفات'); await sleep(50);
+  const pdfBytes = new Uint8Array(2_500_000).map((_, i) => i % 199), voiceBytes = new Uint8Array(600_000).map((_, i) => i % 97);
+  await pick('pdf', new File([pdfBytes], 'Patho L3.pdf', { type: 'application/pdf' }));
+  await pick('voice', new File([voiceBytes], 'voice.m4a', { type: 'audio/mp4' }));
+  ok2(text().includes('Patho L3.pdf'), 'the PDF shows on the form before sending');
+  const l0 = ui._S.lms.length; click('[data-act=submit][data-k=lms]');
+  await until(() => ui._S.lms.length === l0 + 1, 'leader sends the lecture with its files');
+  const nl = ui._S.lms.find(l => l.t === 'محاضرة بملفات');
+  ok2(nl && nl.files.length === 2 && nl.files.some(f => f.k === 'pdf') && nl.files.some(f => f.k === 'voice'), 'the lecture keeps both files');
+  for (const f of (nl ? nl.files : [])) {
+    const want = f.k === 'pdf' ? pdfBytes : voiceBytes;
+    let gb = null; for (let i = 0; i < 40 && !gb; i++) { const b = await api.getFileBlob(f.id).catch(() => null); const a = b && new Uint8Array(await b.arrayBuffer()); if (a && a.length === want.length) gb = a; else await sleep(250); }
+    ok2(gb && gb.every((x, i) => x === want[i]), 'the ' + f.k + ' reached the server whole');
+  } }
 go('#batch'); await until(() => text().length > 50, 'rep sees batch page');
 go('#admin'); await sleep(400); ok2(!text().includes('القرارات') , 'rep is not shown the admin board');
 // Offline: the status says so, a save goes on the phone and goes up when the net is back.

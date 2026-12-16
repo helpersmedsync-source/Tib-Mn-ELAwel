@@ -147,6 +147,14 @@ const back = await rep2.getFileBlob(f.id);
 ok(back && back.size === 2_000_000, 'another rep reads it back whole');
 await denied(pub.getFileBlob(f.id), 'signed-out cannot read an unpublished file');
 await denied(setDoc(doc(rep2.db, 'files', f.id, 'c', '009'), { b: null }), 'other rep cannot add pieces to it');
+for (const [k, type, size, name] of [['photo', 'image/jpeg', 350_000, 'صورة.jpg'], ['pdf', 'application/pdf', 9_900_000, 'lecture.pdf'], ['voice', 'audio/mp4', 1_200_000, 'تسجيل']]) {
+  const bytes = new Uint8Array(size).map((_, i) => (i * 7 + size) % 256);
+  const u = await rep1.uploadFile(new Blob([bytes], { type }), k, name, null);
+  await allowed(u.done, 'rep uploads a ' + k + ' of ' + (size / 1e6) + ' MB');
+  const got = await rep2.getFileBlob(u.id);
+  const gb = got && new Uint8Array(await got.arrayBuffer());
+  ok(gb && gb.length === size && gb.every((x, i) => x === bytes[i]) && got.type === type, 'the ' + k + ' comes back byte for byte');
+}
 
 const ss = await list(rep1, 'sessions');
 const s1 = ss.find(s => L.assigned ? true : true && s.d === '2026-12-15');
@@ -162,20 +170,21 @@ await allowed(lm.done, 'rep reports an LMS item');
 await denied(rep1.setLms(lm.id, 'pub'), 'rep cannot publish LMS');
 
 console.log('Publishing to the batch page');
+const page = async () => ((await get(pub, 'pub', 'tree')).data() || {}).P || [];
 async function state(api, me) {
   return { me, reps: await list(api, 'reps'), sessions: await list(api, 'sessions'), entries: await list(api, 'entries'), lms: await list(api, 'lms'),
     dec: Object.fromEntries((await list(api, 'dec')).map(d => [d.id, d])), pubItems: await list(api, 'pubItems'), tree: (await get(api, 'pub', 'tree')).data() };
 }
 const need = L.assigned(s1, (await list(rep1, 'reps')).filter(r => !r.off)).length;
 ok(need > 2 && L.status(s1, (await list(rep1, 'entries')).filter(e => e.s === s1.id), null, TODAY, need) === 'ready', 'two agree on a lecture with more leaders: waits for an admin (' + need + ' leaders)');
-await rep1.reconcile(await state(rep1, { role: 'rep', id: r1.id }), TODAY);
-ok(!(await list(pub, 'pubItems')).some(i => i.id === 's_' + s1.id), 'not on the batch page yet');
+await rep1.reconcile(await state(rep1, { role: 'rep', id: r1.id }), TODAY, { force: true });
+ok(!(await page()).some(i => i.id === 's_' + s1.id), 'not on the batch page yet');
 await denied(rep1.decide(s1.id, { ok: true }), 'a leader cannot approve it');
 await allowed(adm.decide(s1.id, { hold: true }), 'admin chooses to wait for the rest');
 ok(L.status(s1, (await list(adm, 'entries')).filter(e => e.s === s1.id), (await get(adm, 'dec', s1.id)).data(), TODAY, need) === 'hold', 'shows as waiting for the rest');
 await allowed(adm.decide(s1.id, { ok: true }), 'admin approves it after two confirmed');
-await rep1.reconcile(await state(rep1, { role: 'rep', id: r1.id }), TODAY);
-let items = await list(pub, 'pubItems');
+await rep1.reconcile(await state(rep1, { role: 'rep', id: r1.id }), TODAY, { force: true });
+let items = await page();
 const it = items.find(i => i.id === 's_' + s1.id);
 ok(it && it.items.length === 2 && !JSON.stringify(it).includes('أحمد'), 'confirmed change shows on the batch page, no rep names');
 ok(await pub.getFileBlob(f.id).then(b => b.size === 2_000_000), 'its voice note is now readable by anyone with the page');
@@ -183,12 +192,18 @@ const tr = (await get(pub, 'pub', 'tree')).data();
 ok(tr.L.length === 10 && !JSON.stringify(tr).includes('أحمد'), 'tree has 10 leaves and no names');
 await allowed(adm.setLms(lm.id, 'pub'), 'admin publishes the LMS item');
 await allowed(adm.decide(ss[1].id, { none: false, txt: 'المحاضرة في مدرج 2' }), 'admin publishes their own change');
-await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY);
-items = await list(pub, 'pubItems');
+await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY, { force: true });
+items = await page();
 ok(items.some(i => i.id === 'l_' + lm.id) && items.some(i => i.id === 's_' + ss[1].id), 'LMS item and admin change on the batch page');
 await allowed(adm.delSession(ss[1].id), 'admin deletes a session');
-await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY);
-ok(!(await list(pub, 'pubItems')).some(i => i.id === 's_' + ss[1].id), 'its batch page item goes too');
+await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY, { force: true });
+ok(!(await page()).some(i => i.id === 's_' + ss[1].id), 'its batch page item goes too');
+{ const st = await state(adm, { role: 'admin', id: sara.id });
+  ok((await adm.reconcile(st, TODAY)).n === 0, 'nothing to write when the page is already right');
+  ok(L.sameShown({ a: 1, items: [{ t: 'x', files: [], tags: ['A'] }] }, { items: [{ tags: ['A'], files: [], t: 'x' }], a: 1, at: 5 }), 'same item with keys in another order counts as the same');
+  st.tree = { ...st.tree, P: [] };
+  const r1x = await adm.reconcile(st, TODAY);
+  ok(r1x.n === 0 && r1x.retry > 60000, 'a phone that just wrote the page waits before writing it again'); }
 
 console.log('Moving and removing');
 await allowed(adm.moveRep({ ...r1, key: lg.g.A1 }, 'B6', { ...r2, key: lg.g.B6 }), 'swap A1 and B6');

@@ -86,8 +86,20 @@ export function pubLms(l) {
 }
 export const pubFiles = p => (p.files || []).concat(...(p.items || []).map(i => i.files || []));
 // Compare two published docs on what the page shows.
-export const sameShown = (a, b) => JSON.stringify(strip(a)) === JSON.stringify(strip(b));
-function strip(p) { if (!p) return null; const { at, ...rest } = p; return Object.keys(rest).sort().map(k => [k, rest[k]]); }
+export const sameShown = (a, b) => canon(strip(a)) === canon(strip(b));
+function strip(p) { if (!p) return null; const { at, ...rest } = p; return rest; }
+// Same text for the same data, whatever order the keys come back in from the server.
+export function canon(x) {
+  if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';
+  if (x && typeof x === 'object') return '{' + Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';
+  return JSON.stringify(x === undefined ? null : x);
+}
+// The whole batch page in one list, so a visitor reads one document instead of one per item.
+export function pageList(want) {
+  let out = Object.keys(want).sort().map(id => ({ id, ...want[id] }));
+  while (out.length && JSON.stringify(out).length > 800000) { out.sort(byTime); out = out.slice(1); out.sort((a, b) => a.id < b.id ? -1 : 1); }
+  return out;
+}
 
 export function growth(r, entries, lms) {
   const days = new Set(entries.filter(e => e.r === r.id).map(e => e.d).concat(lms.filter(l => l.r === r.id).map(l => l.d)));

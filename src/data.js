@@ -40,10 +40,16 @@ export function makeApi(app, auth, db, opts = {}) {
       onSnapshot(R('meta', 'cfg'), { includeMetadataChanges: true }, s => { setCache(s.metadata.fromCache); cb('cfg', s.exists() ? s.data() : null); }, e => cb('err', e)),
       onSnapshot(R('meta', 'owner'), s => cb('owner', s.exists() ? s.data() : null), e => cb('err', e)),
       onSnapshot(R('pub', 'login'), s => cb('login', s.exists() ? s.data() : { g: {}, a: {} }), e => cb('err', e)),
-      onSnapshot(R('pub', 'tree'), s => cb('tree', s.exists() ? s.data() : { L: [] }), e => cb('err', e)),
-      onSnapshot(query(C('pubItems'), where('d', '>=', since)), s => cb('pubItems', s.docs.map(d => ({ id: d.id, ...d.data() }))), e => cb('err', e)),
+      onSnapshot(R('pub', 'tree'), s => {
+        const t = s.exists() ? s.data() : { L: [] };
+        cb('tree', t);
+        // The page list lives inside the tree document. Only if an older copy wiped it, read the items one by one.
+        if (Array.isArray(t.P)) { if (unItems) { unItems(); unItems = null; } cb('pubItems', t.P.filter(p => p.d >= since)); }
+        else if (!unItems) unItems = onSnapshot(query(C('pubItems'), where('d', '>=', since)), q => cb('pubItems', q.docs.map(d => ({ id: d.id, ...d.data() }))), e => cb('err', e));
+      }, e => cb('err', e)),
     ];
-    return () => un.forEach(f => f());
+    let unItems = null;
+    return () => { un.forEach(f => f()); if (unItems) unItems(); };
   }
   function watchMe(cb) {
     // Skip the copy the phone shows before the server has accepted it, so lists start only once the rules agree.
@@ -254,9 +260,10 @@ export function makeApi(app, auth, db, opts = {}) {
 
   // ---------- keep the open batch page in step ----------
   const marked = new Set();
-  async function reconcile(S, today) {
+  let lastTree = 0;
+  async function reconcile(S, today, opts = {}) {
     const live = S.reps.filter(r => !r.off);
-    const have = Object.fromEntries(S.pubItems.map(p => [p.id, p]));
+    const have = Object.fromEntries((Array.isArray(S.tree && S.tree.P) ? S.tree.P : S.pubItems).map(p => [p.id, p]));
     const want = {};
     S.sessions.forEach(s => {
       const es = S.entries.filter(e => e.s === s.id), dec = S.dec[s.id];
@@ -264,24 +271,23 @@ export function makeApi(app, auth, db, opts = {}) {
     });
     S.lms.filter(l => l.st === 'pub').forEach(l => { want['l_' + l.id] = L.pubLms(l); });
     const since = L.addD(today, -28);
+    for (const id of Object.keys(want)) if (want[id].d < since) delete want[id];
     const jobs = [];
-    for (const [id, p] of Object.entries(want)) {
-      if (!L.sameShown(p, have[id])) {
-        for (const f of L.pubFiles(p)) if (!marked.has(f.id)) { marked.add(f.id); jobs.push(updateDoc(R('files', f.id), { pub: true }).catch(() => marked.delete(f.id))); }
-        jobs.push(setDoc(R('pubItems', id), { ...p, at: serverTimestamp() }));
-      }
-    }
-    // Only take down what this client can judge: items for sessions and reports it has loaded.
-    const known = new Set(S.sessions.map(s => 's_' + s.id).concat(S.lms.map(l => 'l_' + l.id)));
-    for (const id of Object.keys(have)) if (!want[id] && known.has(id) && have[id].d >= since) jobs.push(deleteDoc(R('pubItems', id)));
-    // Session deleted by an admin: its item goes too.
-    if (S.me && S.me.role !== 'rep') for (const id of Object.keys(have)) if (id.startsWith('s_') && !known.has(id) && have[id].d >= since) jobs.push(deleteDoc(R('pubItems', id)));
+    for (const [id, p] of Object.entries(want))
+      if (!L.sameShown(p, have[id])) for (const f of L.pubFiles(p)) if (!marked.has(f.id)) { marked.add(f.id); jobs.push(updateDoc(R('files', f.id), { pub: true }).catch(() => marked.delete(f.id))); }
+    const P = L.pageList(want);
     const leaves = live.slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true }))
-      .map(r => [L.taOf(r.g), L.growth(r, S.entries, S.lms), Math.min(3, r.flowers || 0)]);
-    if (JSON.stringify(leaves) !== JSON.stringify((S.tree && S.tree.L || []).map(x => [x.t, x.l, x.f])))
-      jobs.push(setDoc(R('pub', 'tree'), { L: leaves.map(([t, l, f]) => ({ t, l, f })) }));
+      .map(r => [L.taOf(r.g), L.growth(r, S.entries, S.lms), Math.min(3, r.flowers || 0)]).map(([t, l, f]) => ({ t, l, f }));
+    const tr = S.tree || {};
+    if (L.canon(leaves) !== L.canon(tr.L || []) || !Array.isArray(tr.P) || L.canon(P.map(p => { const { at, ...r } = p; return r; })) !== L.canon(tr.P.map(p => { const { at, ...r } = p; return r; }))) {
+      // At most one page write per phone every 2 minutes, so phones that see things a little differently can't keep rewriting it.
+      const wait = lastTree + 120000 - Date.now();
+      if (wait > 0 && !opts.force) { await Promise.allSettled(jobs); return { n: jobs.length, retry: wait + 500 }; }
+      lastTree = Date.now();
+      jobs.push(setDoc(R('pub', 'tree'), { L: leaves, P, at: serverTimestamp() }));
+    }
     await Promise.allSettled(jobs);
-    return jobs.length;
+    return { n: jobs.length };
   }
 
   return {

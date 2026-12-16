@@ -574,7 +574,8 @@ function toast(m) { const t = document.getElementById('toast'); t.textContent = 
 
 // ---------- wiring ----------
 let unMember = null, unMe = null, recT = 0;
-function schedReconcile() { clearTimeout(recT); recT = setTimeout(() => { if (S.me && S.loaded.sessions && S.loaded.entries && S.loaded.dec && S.loaded.lms && S.loaded.reps) api.reconcile(S, TODAY()).catch(() => {}); }, 1500); }
+// A little random wait, so when many phones see the same change usually one writes it and the rest see it done.
+function schedReconcile(ms) { clearTimeout(recT); recT = setTimeout(() => { if (S.me && S.loaded.sessions && S.loaded.entries && S.loaded.dec && S.loaded.lms && S.loaded.reps) api.reconcile(S, TODAY()).then(r => { if (r && r.retry) schedReconcile(r.retry); }).catch(() => {}); }, ms || 1500 + Math.random() * 3000); }
 export function setup(theApi) {
   api = theApi;
   api.onSync(paintSync);

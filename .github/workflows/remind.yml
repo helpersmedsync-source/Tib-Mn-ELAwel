@@ -1,4 +1,4 @@
-# Evening notifications: 9 PM for leaders, 10 PM for admins. Free on GitHub Actions.
+# Evening notifications: 9 PM for leaders, 10 PM for admins. Free on GitHub Actions. (schedule re-registered Dec 16)
 # Runs at 18, 19 and 20 UTC; the script sends each note once, at the right Cairo hour.
 name: 9 PM reminder
 on:
