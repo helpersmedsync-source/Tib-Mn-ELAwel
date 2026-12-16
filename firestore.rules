@@ -83,6 +83,14 @@ service cloud.firestore {
       allow read, write: if isOwner();
     }
 
+    // This phone's notification address for the 9 PM reminder. Only its owner reads or writes it; the reminder job reads it with its own server key.
+    match /push/{uid} {
+      allow read, delete: if signed() && request.auth.uid == uid;
+      allow create, update: if isMember() && request.auth.uid == uid
+                            && request.resource.data.keys().hasOnly(['t', 'at', 'on'])
+                            && request.resource.data.t is string && request.resource.data.t.size() < 500;
+    }
+
     match /reps/{rid} {
       allow read: if isMember();
       allow create, delete: if can('reps');
