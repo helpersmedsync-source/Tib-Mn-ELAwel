@@ -1,13 +1,13 @@
-# The 9 PM reminder for leaders. Free on GitHub Actions.
-# Runs at 18:00 and 19:00 UTC; the script sends once, at 9 PM Cairo time.
+# Evening notifications: 9 PM for leaders, 10 PM for admins. Free on GitHub Actions.
+# Runs at 18, 19 and 20 UTC; the script sends each note once, at the right Cairo hour.
 name: 9 PM reminder
 on:
   schedule:
-    - cron: '0 18,19 * * *'
+    - cron: '0 18,19,20 * * *'
   workflow_dispatch:
     inputs:
       force:
-        description: 'Send now (1) instead of waiting for 9 PM'
+        description: 'Send now (1) instead of waiting for the evening'
         default: '0'
       dry:
         description: 'Check only (1): read everything and list who would get it, send nothing'

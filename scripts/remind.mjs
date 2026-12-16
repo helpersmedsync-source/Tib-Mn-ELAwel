@@ -1,6 +1,6 @@
-// طب: the 9 PM reminder. Runs on GitHub Actions (free), not on a phone.
-// It reads today's sessions with the project's own server key and sends a notification
-// to each leader who still has a session today that they haven't logged.
+// طب: the evening notifications. Run on GitHub Actions (free), not on a phone.
+// 9 PM: each leader who still has a session today that they haven't logged, or hasn't said if they'll come tomorrow.
+// 10 PM: each admin, with how much of today got logged and how much waits for a decision.
 // Needs the secret FIREBASE_SERVICE_ACCOUNT (the JSON key from Firebase > Project settings > Service accounts).
 // FORCE=1 sends now whatever the hour. DRY=1 prints instead of sending.
 import { initializeApp, cert } from 'firebase-admin/app';
@@ -39,6 +39,29 @@ export function plan({ today, tomorrow, sessions, entries, dec, reps, members, p
   return out;
 }
 
+// The 10 PM note for admins. Pure, so the test can check it.
+export function planAdmin({ today, sessions, entries, dec, lms, members, push, cfg }) {
+  const st = s => L.status(s, entries.filter(e => e.s === s.id), dec[s.id], today);
+  const tod = sessions.filter(s => s.d === today);
+  const done = tod.filter(s => st(s) !== 'missing').length;
+  const flags = sessions.filter(s => s.d <= today && st(s) === 'flag').length;
+  const waits = sessions.filter(s => s.d <= today && st(s) === 'wait').length;
+  const need = flags + lms.filter(l => l.st === 'new').length;
+  if (!tod.length && !need && !waits) return [];
+  const parts = [];
+  if (tod.length) parts.push('اتسجل ' + done + ' من ' + tod.length + (tod.length === 1 ? ' حصة' : ' حصص') + ' النهارده' + (done === tod.length ? '' : '، وفاضل ' + (tod.length - done)));
+  if (need) parts.push((need === 1 ? 'فيه حاجة واحدة' : 'فيه ' + need + ' حاجات') + ' محتاجة قرارك');
+  if (waits) parts.push((waits === 1 ? 'حصة مستنية' : waits + ' حصص مستنية') + ' تأكيد زميل');
+  const body = parts.join('. ') + '. ادخل شيك.';
+  const out = [];
+  for (const [uid, m] of Object.entries(members)) {
+    if (m.role !== 'owner' && m.role !== 'admin') continue;
+    if (!push[uid] || !push[uid].t) continue;
+    out.push({ uid, token: push[uid].t, title: (cfg && cfg.app) || 'طب', body });
+  }
+  return out;
+}
+
 async function main() {
   const sa = process.env.FIREBASE_SERVICE_ACCOUNT;
   const emu = process.env.FIRESTORE_EMULATOR_HOST;
@@ -58,15 +81,19 @@ async function main() {
     }
     console.log('Test sent to ' + ok + ' of ' + phones.size + '.'); return;
   }
-  // Runs at 18:00 and 19:00 UTC so it lands at 9 PM in Cairo in summer and winter; sends once a day.
-  if (!force && (now.hour < 21 || now.hour > 23)) { console.log('Cairo hour is ' + now.hour + ', not reminder time.'); return; }
-  const mark = db.doc('meta/remind');
-  if (!force && ((await mark.get()).data() || {}).d === now.day) { console.log('Already sent today.'); return; }
-
+  // Runs at 18, 19 and 20 UTC so 9 PM and 10 PM in Cairo are covered in summer and winter. Each note goes once a day.
   const today = now.day, tomorrow = L.addD(today, 1);
+  const markRep = db.doc('meta/remind'), markAdm = db.doc('meta/remindAdm');
+  const sentOn = async ref => ((await ref.get()).data() || {}).d === today;
+  const doRep = force || (now.hour >= 21 && now.hour <= 23 && !(await sentOn(markRep)));
+  const doAdm = force || (now.hour >= 22 && now.hour <= 23 && !(await sentOn(markAdm)));
+  if (!doRep && !doAdm) { console.log('Cairo hour is ' + now.hour + '. Nothing due now.'); return; }
+
   const all = async (q) => (await q.get()).docs.map(d => ({ id: d.id, ...d.data() }));
-  const sessions = await all(db.collection('sessions').where('d', 'in', [today, tomorrow]));
-  const ids = sessions.filter(s => s.d === today).map(s => s.id);
+  // Today and tomorrow for the leaders; the last two weeks too for the admins' open decisions.
+  const from = L.addD(today, -14);
+  const sessions = await all(db.collection('sessions').where('d', '>=', from).where('d', '<=', tomorrow));
+  const ids = sessions.filter(s => s.d <= today).map(s => s.id);
   const entries = [];
   for (let i = 0; i < ids.length; i += 30) entries.push(...await all(db.collection('entries').where('s', 'in', ids.slice(i, i + 30))));
   const dec = {};
@@ -75,25 +102,35 @@ async function main() {
   const byId = async col => Object.fromEntries((await db.collection(col).get()).docs.map(d => [d.id, d.data()]));
   const members = await byId('members'), push = await byId('push');
   const att = Object.fromEntries((await all(db.collection('att').where('d', '==', tomorrow))).map(a => [a.id, a]));
+  const lms = doAdm ? await all(db.collection('lms').where('st', '==', 'new')) : [];
   const cfg = (await db.doc('meta/cfg').get()).data() || {};
 
-  const msgs = plan({ today, tomorrow, sessions, entries, dec, reps, members, push, att, cfg });
-  console.log(today + ': ' + msgs.length + ' reminder(s).');
-  if (dry) { msgs.forEach(m => console.log('  ' + m.uid + ': ' + m.body)); return; }
-  const fcm = getMessaging(app);
-  let sent = 0;
-  for (const m of msgs) {
-    try {
-      await fcm.send({ token: m.token, webpush: { headers: { Urgency: 'high', TTL: '10800' }, data: { title: m.title, body: m.body, url: SITE + '#rep', tag: 'tib-remind-' + today } } });
-      sent++;
-    } catch (e) {
-      const c = e && e.code || '';
-      console.log('  could not send to one phone: ' + c);
-      if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') await db.doc('push/' + m.uid).delete();
+  const fcm = dry ? null : getMessaging(app);
+  async function send(msgs, hash, tag) {
+    let sent = 0;
+    for (const m of msgs) {
+      try {
+        await fcm.send({ token: m.token, webpush: { headers: { Urgency: 'high', TTL: '10800' }, data: { title: m.title, body: m.body, url: SITE + hash, tag: tag + '-' + today } } });
+        sent++;
+      } catch (e) {
+        const c = e && e.code || '';
+        console.log('  could not send to one phone: ' + c);
+        if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') await db.doc('push/' + m.uid).delete();
+      }
     }
+    return sent;
   }
-  if (process.env.FORCE !== '1') await mark.set({ d: today, n: sent, at: FieldValue.serverTimestamp() });
-  console.log('Sent ' + sent + '.');
+  for (const [on, label, msgs, hash, tag, mark] of [
+    [doRep, 'leader', doRep ? plan({ today, tomorrow, sessions, entries, dec, reps, members, push, att, cfg }) : [], '#rep', 'tib-remind', markRep],
+    [doAdm, 'admin', doAdm ? planAdmin({ today, sessions, entries, dec, lms, members, push, cfg }) : [], '#admin', 'tib-admin', markAdm],
+  ]) {
+    if (!on) continue;
+    console.log(today + ': ' + msgs.length + ' ' + label + ' note(s).');
+    if (dry) { msgs.forEach(m => console.log('  ' + m.uid + ': ' + m.body)); continue; }
+    const sent = await send(msgs, hash, tag);
+    if (process.env.FORCE !== '1') await mark.set({ d: today, n: sent, at: FieldValue.serverTimestamp() });
+    console.log('Sent ' + sent + ' ' + label + ' note(s).');
+  }
 }
 
 if (import.meta.url === 'file://' + process.argv[1]) main().catch(e => { console.error(e); process.exit(1); });

@@ -284,14 +284,17 @@ const VAPID = () => (window.TIB_CONFIG || {}).vapidKey;
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 let pushBusy = false;
-function pushCard() {
+const pushOn = () => api.pushReady() && Notification.permission === 'granted' && !!LS.get('push');
+function pushCard(adm) {
   if (!VAPID()) return '';
-  const box = (body, btn) => '<div class="card" style="margin-top:20px"><h3>تذكير الساعة 9 بالليل</h3><p class="sm mute">' + body + '</p>' + (btn || '') + '</div>';
-  if (isIOS() && !standalone()) return box('عشان يوصلك تذكير على الموبايل لو فيه حصة لسه متسجلتش، ضيف الموقع على الشاشة الرئيسية الأول: دوس Share وبعدين Add to Home Screen، وافتحه من الأيقونة.');
+  const hr = adm ? '10' : '9';
+  const what = adm ? 'هيوصلك تنبيه فيه كام حصة اتسجلت النهارده وكام حاجة مستنية قرارك، عشان تدخل تشيك' : 'لو فيه حصة عليك لسه متسجلتش، هيوصلك تنبيه';
+  const box = (body, btn) => '<div class="card" style="margin-top:20px"><h3>تنبيه الساعة ' + hr + ' بالليل</h3><p class="sm mute">' + body + '</p>' + (btn || '') + '</div>';
+  if (isIOS() && !standalone()) return box('عشان يوصلك التنبيه على الموبايل، ضيف الموقع على الشاشة الرئيسية الأول: دوس Share وبعدين Add to Home Screen، وافتحه من الأيقونة.');
   if (!api.pushReady()) return '';
-  if (Notification.permission === 'denied') return box('التنبيهات مقفولة للموقع ده. تقدر تفتحها من إعدادات الموبايل لو حبيت.');
-  if (Notification.permission === 'granted' && LS.get('push')) return box('شغال. لو فيه حصة عليك لسه متسجلتش، هيوصلك تنبيه الساعة 9 بالليل.', '<div class="row"><button class="btn ghost" data-act="pushoff">وقّف التذكير</button></div>');
-  return box('لو فيه حصة عليك لسه متسجلتش، يوصلك تنبيه الساعة 9 بالليل. مش هيوصلك حاجة لو كله متسجل.', '<div class="row"><button class="btn pri" data-act="pushon"' + (pushBusy ? ' disabled' : '') + '>' + (pushBusy ? 'بيتفعّل…' : 'فعّل التذكير') + '</button></div>');
+  if (Notification.permission === 'denied') return box('التنبيهات مقفولة للموقع ده من إعدادات الموبايل. افتحها من هناك عشان يوصلك التنبيه.');
+  if (Notification.permission === 'granted' && LS.get('push')) return box('شغال. ' + what + ' الساعة ' + hr + ' بالليل.');
+  return box(what + ' الساعة ' + hr + ' بالليل.' + (adm ? '' : ' مش هيوصلك حاجة لو كله متسجل.'), '<div class="row"><button class="btn pri" data-act="pushon"' + (pushBusy ? ' disabled' : '') + '>' + (pushBusy ? 'بيتفعّل…' : 'فعّل التنبيه') + '</button></div>');
 }
 
 // ---------- sign-in / setup ----------
@@ -423,6 +426,7 @@ function vAdmin() {
   const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
   return seg('admin') + '<h1>لوحة ' + wA() + '</h1><p class="mute">أهلا يا ' + esc((meAdm() || {}).name || '') + '. كل اللي محتاجه منك هنا، في دقيقة.</p>' +
     '<div class="kpis"><div class="k1"><b>' + (flags.length + lmsNew.length) + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>' +
+    (pushOn() ? '' : pushCard(true)) +
     '<h2>شجرة الدفعة</h2><div class="treecard">' + strip() + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>' +
     '<h2>محتاج قرارك</h2>' + (flagHtml || '<div class="card mute">مفيش اختلافات دلوقتي.</div>') +
     '<h2>من الـ LMS</h2>' + (lmsHtml || '<div class="card mute">مفيش حاجة من الـ LMS.</div>') +
@@ -442,7 +446,7 @@ function vAdmin() {
     '<details data-k="bulk" style="margin-top:12px"' + det('bulk', bulkOpen) + '><summary>ضيف جدول أسبوع كامل، من صورة أو نص</summary>' +
     '<div class="row"><label class="file">' + (ocrBusy ? esc(ocrBusy) : 'ارفع صورة الجدول') + '<input type="file" accept="image/*" data-in="schedphoto"' + (ocrBusy ? ' disabled' : '') + '></label></div>' +
     (ocrNote ? '<p class="sm" style="background:var(--okbg);padding:8px 10px;border-radius:10px">' + ocrNote + '</p>' : '') + '<p class="sm mute">أو اكتب/الصق بنفسك: سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5)، المكان.</p><textarea id="bulk" data-in="bulktxt" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111">' + esc(bulkTxt) + '</textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>' +
-    '<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>';
+    '<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>' + (pushOn() ? pushCard(true) : '');
 }
 
 // ---------- open batch page ----------
@@ -515,7 +519,7 @@ export function setup(theApi) {
     S.me = user ? undefined : null; S.loaded = {}; S.codes = {};
     if (user) unMe = api.watchMe(me => {
       const same = S.me && me && S.me.role === me.role && S.me.id === me.id;
-      S.me = me; if (!same && me && me.role === 'rep' && VAPID()) api.refreshPush(VAPID(), LS.get('push')).then(t => { if (t) LS.set('push', t); }).catch(() => {});
+      S.me = me; if (!same && me && VAPID()) api.refreshPush(VAPID(), LS.get('push')).then(t => { if (t) LS.set('push', t); }).catch(() => {});
       if (!same) { if (unMember) unMember(); unMember = null; S.loaded = {}; if (me) unMember = api.watchMember(me, TODAY(), (k, v) => { if (k === 'err') { console.warn(v); return; } S[k] = k === 'dec' ? Object.fromEntries(v.map(d => [d.id, d])) : k === 'att' ? Object.fromEntries(v.map(d => [d.id, d])) : v; S.loaded[k] = true; later(); schedReconcile(); }); }
       later();
     });
@@ -570,14 +574,13 @@ function wire() {
         catch (x) { msg.textContent = errMsg(x); b.disabled = false; b.textContent = 'ابدأ'; }
         return;
       }
-      case 'out': stopRec(false); openF = null; await api.out(); location.hash = '#rep'; return;
+      case 'out': stopRec(false); openF = null; if (LS.get('push')) { try { await api.disablePush(); } catch (x) {} LS.set('push', ''); } await api.out(); location.hash = '#rep'; return;
       case 'pushon': {
         pushBusy = true; render(true);
-        try { const t = await api.enablePush(VAPID()); LS.set('push', t); toast('تمام، التذكير اتفعّل'); }
+        try { const t = await api.enablePush(VAPID()); LS.set('push', t); toast('تمام، التنبيه اتفعّل'); }
         catch (x) { const c = String(x && x.code || ''); toast(c === 'push/denied' ? 'التنبيهات اترفضت. تقدر تفتحها من إعدادات الموبايل.' : c === 'push/unsupported' ? 'الموبايل ده مش بيدعم التنبيهات من المواقع' : errMsg(x)); }
         pushBusy = false; break;
       }
-      case 'pushoff': await run(api.disablePush(), 'التذكير وقف'); LS.set('push', ''); break;
       case 'none': { const g = log('none'); toast('شكرا يا ' + fn(r) + '، اتسجل إن مفيش جديد' + (offNow() ? OFFQ : '') + g()); break; }
       case 'confirm': { const g = log('confirm'); toast('شكرا، كده اتأكدت' + (offNow() ? OFFQ : '') + g()); break; }
       case 'open': openF = { s: sid || null, k: b.dataset.k }; pend = newPend(); break;

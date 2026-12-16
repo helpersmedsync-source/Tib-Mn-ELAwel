@@ -1,5 +1,5 @@
 // The 9 PM reminder: who gets one, checked against the emulator with no real sending.
-import { plan } from '../scripts/remind.mjs';
+import { plan, planAdmin } from '../scripts/remind.mjs';
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : '  FAIL ') + m); if (!c) fails++; };
 const today = '2026-12-16', tomorrow = '2026-12-17';
 const reps = [{ id: 'r1', name: 'سارة علي', g: 'A1' }, { id: 'r2', name: 'عمر', g: 'B6' }, { id: 'r3', name: 'منى', g: 'C2' }, { id: 'r4', name: 'قديم', g: 'A2', off: 1 }];
@@ -28,4 +28,15 @@ m = plan({ ...base, entries: [], att: { 'r2_2026-12-17': { v: true } } });
 ok(of('u2') && of('u2').body.includes('ANA') && !of('u2').body.includes('بكرة'), 'answered tomorrow but today not logged: still reminded to log: ' + (of('u2') || {}).body);
 m = plan({ ...base, entries: [{ s: 's2', r: 'r1', k: 'none' }, { s: 's2', r: 'r2', k: 'none' }], att: {} });
 ok(of('u2') && of('u2').body.includes('بكرة') && !of('u2').body.includes('فاضلك'), 'logged today but tomorrow not answered: still asked about tomorrow: ' + (of('u2') || {}).body);
+// The 10 PM note for admins.
+const mem2 = { ...members, u8: { role: 'admin', id: 'a1' }, u7: { role: 'admin', id: 'a2' } };
+const push2 = { ...push, u8: { t: 't8' } };
+const ab = { today, sessions, dec: {}, members: mem2, push: push2, cfg: { app: 'طب من الاول' } };
+let a = planAdmin({ ...ab, entries: [{ s: 's1', r: 'r1', k: 'none' }], lms: [{ st: 'new' }, { st: 'pub' }] });
+ok(a.length === 2 && a.some(x => x.uid === 'u9') && a.some(x => x.uid === 'u8'), 'owner and admins with the notification on get it, leaders and admins without it do not');
+ok(a[0].body.includes('اتسجل 1 من 2') && a[0].body.includes('حاجة واحدة') && a[0].body.includes('تأكيد زميل'), 'admin note: ' + a[0].body);
+a = planAdmin({ ...ab, entries: [{ s: 's1', r: 'r1', k: 'differ' }, { s: 's1', r: 'r4', k: 'none' }, { s: 's2', r: 'r1', k: 'none' }, { s: 's2', r: 'r2', k: 'none' }], lms: [] });
+ok(a[0].body.includes('اتسجل 2 من 2') && !a[0].body.includes('فاضل') && a[0].body.includes('محتاجة قرارك'), 'everything logged, one disagreement: ' + a[0].body);
+a = planAdmin({ ...ab, sessions: sessions.filter(s => s.d !== today), entries: [], lms: [] });
+ok(a.length === 0, 'no sessions today and nothing waiting: no admin note');
 console.log(fails ? 'FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
