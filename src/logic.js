@@ -52,16 +52,29 @@ export function liveEntries(all) {
 }
 // Only plain web links go on the page.
 export const safeUrl = u => (typeof u === 'string' && /^https?:\/\/[^\s<>"']+$/i.test(u.trim()) && u.length < 600) ? u.trim() : '';
-export function status(s, es, dec, today) {
-  if (dec) return dec.none ? 'none' : 'pub';
+// An admin's call on a session. {ok:true} approves what the leaders wrote, {hold:true} waits for the rest;
+// neither replaces the leaders' words, so only a real decision counts as one.
+export const hard = d => (d && !d.ok && !d.hold) ? d : null;
+// need = the leaders the session belongs to. Two agreeing on a change is enough for an admin to approve it
+// ('ready', or 'hold' once an admin chose to wait); it goes out by itself once every one of them has confirmed.
+export function status(s, es, dec, today, need) {
+  if (hard(dec)) return dec.none ? 'none' : 'pub';
   if (!es.length) return s.d > today ? 'later' : 'missing';
   if (es.some(e => e.k === 'differ')) return 'flag';
-  if (new Set(es.map(e => e.r)).size < 2) return 'wait';
-  return es.some(e => e.k === 'change' || e.k === 'add') ? 'pub' : 'none';
+  const did = new Set(es.map(e => e.r));
+  if (did.size < 2) return 'wait';
+  if (!es.some(e => e.k === 'change' || e.k === 'add')) return 'none';
+  // need: the ids of the leaders the session belongs to (or just how many).
+  const allIn = !need || (Array.isArray(need) ? need.every(id => did.has(id)) : did.size >= need);
+  if ((dec && dec.ok) || allIn) return 'pub';
+  return dec && dec.hold ? 'hold' : 'ready';
 }
+// Did this leader still need to log or confirm this session?
+export const owes = (st, es, rid) => st === 'missing' || (['wait', 'ready', 'hold'].includes(st) && !es.some(e => e.r === rid));
 
 // What the open batch page shows for a published session. No rep names.
-export function pubSession(s, es, dec) {
+export function pubSession(s, es, d) {
+  const dec = hard(d);
   const base = { kind: 's', ref: s.id, d: s.d, t: s.t || '', title: title(s), forL: forL(s), grp: s.grp || null, ta: s.ta || null };
   if (dec) return { ...base, byAdm: true, txt: dec.txt || '', files: dec.files || [], items: [] };
   const items = es.filter(e => e.k === 'change' || e.k === 'add').sort(byTime)

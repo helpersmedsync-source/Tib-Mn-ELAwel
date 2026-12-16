@@ -45,6 +45,9 @@ ok(a.length === 2 && a.some(x => x.uid === 'u9') && a.some(x => x.uid === 'u8'),
 ok(a[0].body.includes('اتسجل 1 من 2') && a[0].body.includes('حاجة واحدة') && a[0].body.includes('تأكيد زميل'), 'admin note: ' + a[0].body);
 a = planAdmin({ ...ab, entries: [{ s: 's1', r: 'r1', k: 'differ' }, { s: 's1', r: 'r4', k: 'none' }, { s: 's2', r: 'r1', k: 'none' }, { s: 's2', r: 'r2', k: 'none' }], lms: [] });
 ok(a[0].body.includes('اتسجل 2 من 2') && !a[0].body.includes('فاضل') && a[0].body.includes('محتاجة قرارك'), 'everything logged, one disagreement: ' + a[0].body);
+{ const rs = [...reps, { id: 'r6', name: 'هالة', g: 'A3' }];
+  a = planAdmin({ ...ab, reps: rs, entries: [{ s: 's1', r: 'r1', k: 'change', t: 'x' }, { s: 's1', r: 'r2', k: 'confirm' }, { s: 's2', r: 'r1', k: 'none' }, { s: 's2', r: 'r2', k: 'none' }], lms: [] });
+  ok(a[0] && a[0].body.includes('محتاجة قرارك'), 'a change two leaders confirmed, with a third still out, counts as waiting for a decision: ' + (a[0] || {}).body); }
 a = planAdmin({ ...ab, sessions: sessions.filter(s => s.d !== today), entries: [], lms: [] });
 ok(a.length === 0, 'no sessions today and nothing waiting: no admin note');
 console.log(fails ? 'FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

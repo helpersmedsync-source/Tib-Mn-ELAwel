@@ -64,6 +64,7 @@ export function makeApi(app, auth, db, opts = {}) {
     // Rep codes for admins with the reps switch, admin codes for the owner only.
     const cs = { rcodes: {}, acodes: {} };
     const codes = col => live((okd, bad) => onSnapshot(C(col), s => { okd(); cs[col] = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); cb('codes', { ...cs.rcodes, ...cs.acodes }); }, bad));
+    if (me.role === 'rep' && me.id) un.push(list('msgs', query(C('msgs'), where('to', '==', me.id))));
     if (me.role === 'owner') un.push(codes('rcodes'), codes('acodes'));
     else if (me.role === 'admin') un.push(codes('rcodes'));
     return () => un.forEach(f => f());
@@ -161,6 +162,10 @@ export function makeApi(app, auth, db, opts = {}) {
   const undecide = sid => deleteDoc(R('dec', sid));
   const setLms = (lid, st) => updateDoc(R('lms', lid), { st });
   const editLms = (lid, patch) => updateDoc(R('lms', lid), patch);
+  function sendMsg(m) { const id = newId('msgs'); return { id, done: setDoc(R('msgs', id), { ...m, seen: false, by: uid(), ...stamp() }) }; }
+  const seenMsg = mid => updateDoc(R('msgs', mid), { seen: true });
+  // Owner (or an admin given the right): tell every phone there's a new version.
+  const announceUpd = n => setDoc(R('meta', 'upd'), { n: n || '', by: uid(), at: serverTimestamp() });
   const addSession = s => setDoc(R('sessions', newId('sessions', 'n_')), s);
   async function addSessions(list) { const b = writeBatch(db); list.forEach(s => b.set(R('sessions', newId('sessions', 'n_')), s)); await b.commit(); }
   const delSession = sid => deleteDoc(R('sessions', sid));
@@ -255,7 +260,7 @@ export function makeApi(app, auth, db, opts = {}) {
     const want = {};
     S.sessions.forEach(s => {
       const es = S.entries.filter(e => e.s === s.id), dec = S.dec[s.id];
-      if (L.status(s, es, dec, today) === 'pub') want['s_' + s.id] = L.pubSession(s, es, dec);
+      if (L.status(s, es, dec, today, L.assigned(s, live).map(x => x.id)) === 'pub') want['s_' + s.id] = L.pubSession(s, es, dec);
     });
     S.lms.filter(l => l.st === 'pub').forEach(l => { want['l_' + l.id] = L.pubLms(l); });
     const since = L.addD(today, -28);
@@ -283,7 +288,7 @@ export function makeApi(app, auth, db, opts = {}) {
     auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump, pushReady, enablePush, refreshPush, disablePush,
     watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
     logEntry, reportLms, setAtt, uploadFile, getFileBlob,
-    decide, undecide, setLms, editLms, addSession, addSessions, delSession, flower, unflower, setCfg,
+    decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, flower, unflower, setCfg,
     addRep, renameRep, setSex, issueRepCode, removeRep, moveRep,
     addAdmin, issueAdminCode, removeAdmin, setPerm, renameAdmin, reconcile,
   };

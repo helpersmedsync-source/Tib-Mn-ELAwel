@@ -120,6 +120,25 @@ await allowed(lec.done, 'rep adds a recorded lecture with its link');
 await denied(rep1.editLms(lec.id, { t: 'x' }), 'rep cannot edit it after sending');
 await allowed(own.editLms(lec.id, { t: 'المطلوب: rheumatic fever و endocarditis', recl: 'https://example.com/rec2' }), 'owner edits what the leader added');
 
+console.log('Messages between leaders');
+const m1 = rep1.sendMsg({ from: r1.id, to: r2.id, s: 's1', sn: 'Pharma محاضرة', t: 'تم', d: TODAY, tm: '10:05' });
+await allowed(m1.done, 'A1 sends B6 a short message');
+await denied(setDoc(doc(rep1.db, 'msgs', 'fake'), { from: r2.id, to: r1.id, s: 's1', t: 'x', d: TODAY, tm: '10:00', by: rep1.uid(), seen: false }), 'cannot send in another leader\'s name');
+await denied(setDoc(doc(rep1.db, 'msgs', 'self'), { from: r1.id, to: r1.id, s: 's1', t: 'x', d: TODAY, tm: '10:00', by: rep1.uid(), seen: false }), 'cannot message themself');
+await denied(setDoc(doc(rep1.db, 'msgs', 'long'), { from: r1.id, to: r2.id, s: 's1', t: 'x'.repeat(301), d: TODAY, tm: '10:00', by: rep1.uid(), seen: false }), 'message over 300 letters refused');
+ok((await list(rep2, 'msgs', where('to', '==', r2.id))).length === 1, 'B6 reads it');
+await denied(updateDoc(doc(rep1.db, 'msgs', m1.id), { seen: true }), 'sender cannot mark it read');
+await denied(updateDoc(doc(rep2.db, 'msgs', m1.id), { t: 'changed' }), 'receiver cannot change the text');
+await allowed(rep2.seenMsg(m1.id), 'B6 marks it read');
+await denied(getDocs(collection(adm.db, 'msgs')), 'admins do not read leaders\' messages');
+
+console.log('Update notice');
+await denied(rep1.announceUpd(''), 'a leader cannot send the update notice');
+await denied(adm.announceUpd(''), 'an admin without the right cannot');
+await allowed(own.announceUpd('رسايل بين الليدرز'), 'the owner sends it');
+await allowed(own.setPerm(sara, 'upd', true), 'owner gives an admin the right');
+await allowed(adm.announceUpd(''), 'then that admin can send it');
+
 const blob = new Blob([new Uint8Array(2_000_000).map((_, i) => i % 251)], { type: 'audio/webm' });
 const fu = await rep1.uploadFile(blob, 'voice', 'تسجيل', null);
 await fu.done; const f = { id: fu.id, k: fu.k, name: fu.name };
@@ -147,6 +166,14 @@ async function state(api, me) {
   return { me, reps: await list(api, 'reps'), sessions: await list(api, 'sessions'), entries: await list(api, 'entries'), lms: await list(api, 'lms'),
     dec: Object.fromEntries((await list(api, 'dec')).map(d => [d.id, d])), pubItems: await list(api, 'pubItems'), tree: (await get(api, 'pub', 'tree')).data() };
 }
+const need = L.assigned(s1, (await list(rep1, 'reps')).filter(r => !r.off)).length;
+ok(need > 2 && L.status(s1, (await list(rep1, 'entries')).filter(e => e.s === s1.id), null, TODAY, need) === 'ready', 'two agree on a lecture with more leaders: waits for an admin (' + need + ' leaders)');
+await rep1.reconcile(await state(rep1, { role: 'rep', id: r1.id }), TODAY);
+ok(!(await list(pub, 'pubItems')).some(i => i.id === 's_' + s1.id), 'not on the batch page yet');
+await denied(rep1.decide(s1.id, { ok: true }), 'a leader cannot approve it');
+await allowed(adm.decide(s1.id, { hold: true }), 'admin chooses to wait for the rest');
+ok(L.status(s1, (await list(adm, 'entries')).filter(e => e.s === s1.id), (await get(adm, 'dec', s1.id)).data(), TODAY, need) === 'hold', 'shows as waiting for the rest');
+await allowed(adm.decide(s1.id, { ok: true }), 'admin approves it after two confirmed');
 await rep1.reconcile(await state(rep1, { role: 'rep', id: r1.id }), TODAY);
 let items = await list(pub, 'pubItems');
 const it = items.find(i => i.id === 's_' + s1.id);

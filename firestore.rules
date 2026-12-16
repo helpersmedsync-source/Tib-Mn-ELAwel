@@ -26,6 +26,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // "There's a new version" notice; the notifier sends it to every phone.
+    match /meta/upd {
+      allow read: if isMember();
+      allow write: if can('upd') && request.resource.data.keys().hasOnly(['n', 'by', 'at'])
+                   && request.resource.data.by == request.auth.uid
+                   && request.resource.data.n is string && request.resource.data.n.size() <= 120;
+    }
+
     // App name, role words, module and exam date.
     match /meta/cfg {
       allow read: if true;
@@ -107,6 +115,20 @@ service cloud.firestore {
       allow create: if (isRep() && request.resource.data.r == me().id) || isAdmin();
       allow update: if false;
       allow delete: if isAdmin();
+    }
+
+    // Short messages between leaders about a session ("تم"، "شفته"). The recipient only marks them seen.
+    match /msgs/{mid} {
+      allow read: if isRep() && (resource.data.to == me().id || resource.data.from == me().id);
+      allow create: if isRep() && request.resource.data.from == me().id
+                    && request.resource.data.by == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['from', 'to', 's', 'sn', 't', 'd', 'tm', 'by', 'at', 'seen'])
+                    && request.resource.data.to is string && request.resource.data.to != me().id
+                    && request.resource.data.t is string && request.resource.data.t.size() > 0 && request.resource.data.t.size() <= 300
+                    && (!('sn' in request.resource.data) || (request.resource.data.sn is string && request.resource.data.sn.size() <= 80))
+                  && request.resource.data.seen == false;
+      allow update: if isRep() && resource.data.to == me().id && changed().hasOnly(['seen']) && request.resource.data.seen == true;
+      allow delete: if false;
     }
 
     match /lms/{lid} {

@@ -1,0 +1,30 @@
+# Quick notifications: confirm requests, confirmed changes for admins, leaders' messages, and the owner's update notice.
+# Every 5 minutes (GitHub may run it a few minutes late). Free on a public repository.
+name: Quick notifications
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: 'Check only (1): list what would go out, send nothing'
+        default: '0'
+permissions:
+  contents: read
+concurrency:
+  group: notify
+  cancel-in-progress: false
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-audit --no-fund firebase-admin@12
+      - run: node scripts/notify.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DRY: ${{ github.event.inputs.dry || '0' }}

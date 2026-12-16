@@ -25,10 +25,14 @@ if (!cfg || !cfg.apiKey) {
   setupUI(api);
   if ('serviceWorker' in navigator && !emu && location.protocol === 'https:') {
     // A new version takes over the worker; tell the page so it can offer a refresh.
+    // Opened from the owner's "there's an update" notification: fetch the new version and switch to it straight away.
+    const fresh = /[?&]fresh=/.test(location.search);
+    if (fresh) history.replaceState(null, '', location.pathname + location.hash);
     const had = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) dispatchEvent(new Event('tib-update')); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; if (fresh) location.reload(); else dispatchEvent(new Event('tib-update')); });
     navigator.serviceWorker.register('sw.js').then(reg => {
       const chk = () => reg.update().catch(() => {});
+      if (fresh) chk();
       document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); });
       setInterval(chk, 20 * 60 * 1000);
     }).catch(() => {});

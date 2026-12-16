@@ -97,6 +97,30 @@ if ($('[data-act=att]')) { click('[data-act=att]'); await sleep(800); }
     type(ta(), 'المحاضرة اتنقلت لقاعة 4'); await sleep(50); click('[data-act=submit][data-s="' + sidC + '"]');
     await until(() => { const m = ui._S.entries.filter(e => e.s === sidC && e.r === 'r_1'); return m.length === 1 && m[0].t === 'المحاضرة اتنقلت لقاعة 4'; }, 'only the edited version counts');
   } }
+// Messages: a button on a session a colleague logged, quick replies, and an inbox with WhatsApp.
+{ const sid = (ui._S.sessions.find(x => x.d === ui._S.entries.find(e => e.r === 'r_1').d) || ui._S.sessions[0]).id;
+  const sOk = ui._S.reps.some(x => x.id === 'r_2');
+  ui._S.entries.push({ id: 'fake1', s: sid, r: 'r_2', k: 'change', t: 'اتأجلت', d: ui._S.entries[0].d, tm: '07:00' }); ui.render(true); await sleep(100);
+  const mb = $('[data-act=msgopen][data-to=r_2][data-s="' + sid + '"]');
+  ok2(sOk && !!mb, 'a session a colleague logged has "send to" them');
+  if (mb) {
+    click('[data-act=msgopen][data-to=r_2][data-s="' + sid + '"]'); await sleep(100);
+    ok2(!!$('[data-act=msgsend]') && $('[data-act=msgsend]').disabled, 'message form opens, send is off while empty');
+    click('[data-act=msgchip][data-v="تم"]'); await sleep(100);
+    ok2($('textarea[data-in=msgt]').value === 'تم' && !$('[data-act=msgsend]').disabled, 'a quick reply fills it');
+    click('[data-act=msgsend]'); await sleep(300);
+    const { getDocs: gd, collection: col, query: qq, where: ww } = await import('firebase/firestore');
+    const got = (await gd(qq(col(db, 'msgs'), ww('from', '==', 'r_1')))).docs.map(d => d.data());
+    ok2(got.length === 1 && got[0].to === 'r_2' && got[0].t === 'تم' && got[0].s === sid, 'the message is saved for that colleague');
+    ok2(W.document.getElementById('toast').textContent.includes('اتبعتت'), 'toast says it was sent');
+  }
+  ui._S.entries = ui._S.entries.filter(e => e.id !== 'fake1');
+  ui._S.msgs = [{ id: 'mx', from: 'r_2', to: 'r_1', s: sid, sn: 'حصة', t: 'كلمني نتأكد', d: ui._S.entries[0].d, tm: '07:05', seen: false }]; ui.render(true); await sleep(100);
+  ok2(text().includes('رسايل من زمايلك') && text().includes('كلمني نتأكد'), 'the inbox shows a colleague\'s message');
+  const wa = W.document.querySelector('#app a[href^="https://wa.me/?text="]');
+  ok2(!!wa && decodeURIComponent(wa.href).includes('كلمني نتأكد'), 'with a WhatsApp button carrying the text');
+  ok2(!!$('[data-act=msgseen][data-id=mx]') && !!$('[data-act=msgopen][data-id=mx]'), 'and "تمام" and "رد" buttons');
+  ui._S.msgs = []; ui.render(true); }
 // A leader adds an online lecture with its link and notes.
 { click('[data-act=open][data-k=lms]'); await sleep(100);
   const set = (q, v) => { const el = W.document.querySelector(q); el.value = v; el.dispatchEvent(new W.Event('input', { bubbles: true })); };

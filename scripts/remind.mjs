@@ -25,8 +25,8 @@ export function plan({ today, tomorrow, sessions, entries, dec, reps, members, p
     const r = live.find(x => x.id === m.id); if (!r) continue;
     const mine = s => L.assigned(s, live).some(x => x.id === r.id);
     const left = sessions.filter(s => s.d === today && mine(s)).filter(s => {
-      const es = entries.filter(e => e.s === s.id), st = L.status(s, es, dec[s.id], today);
-      return st === 'missing' || (st === 'wait' && !es.some(e => e.r === r.id));
+      const es = entries.filter(e => e.s === s.id), st = L.status(s, es, dec[s.id], today, L.assigned(s, live).map(x => x.id));
+      return L.owes(st, es, r.id);
     });
     const tmr = sessions.some(s => s.d === tomorrow && mine(s)) && !att[r.id + '_' + tomorrow];
     if (!left.length && !tmr) continue;
@@ -40,13 +40,15 @@ export function plan({ today, tomorrow, sessions, entries, dec, reps, members, p
 }
 
 // The 10 PM note for admins. Pure, so the test can check it.
-export function planAdmin({ today, sessions, entries, dec, lms, members, push, cfg }) {
-  const st = s => L.status(s, entries.filter(e => e.s === s.id), dec[s.id], today);
+export function planAdmin({ today, sessions, entries, dec, lms, members, push, cfg, reps = [] }) {
+  const live = reps.filter(r => !r.off);
+  const st = s => L.status(s, entries.filter(e => e.s === s.id), dec[s.id], today, L.assigned(s, live).map(x => x.id));
   const tod = sessions.filter(s => s.d === today);
   const done = tod.filter(s => st(s) !== 'missing').length;
   const flags = sessions.filter(s => s.d <= today && st(s) === 'flag').length;
   const waits = sessions.filter(s => s.d <= today && st(s) === 'wait').length;
-  const need = flags + lms.filter(l => l.st === 'new').length;
+  const ready = sessions.filter(s => st(s) === 'ready').length;
+  const need = flags + ready + lms.filter(l => l.st === 'new').length;
   if (!tod.length && !need && !waits) return [];
   const parts = [];
   if (tod.length) parts.push('اتسجل ' + done + ' من ' + tod.length + (tod.length === 1 ? ' حصة' : ' حصص') + ' النهارده' + (done === tod.length ? '' : '، وفاضل ' + (tod.length - done)));
@@ -124,7 +126,7 @@ async function main() {
   }
   for (const [on, label, msgs, hash, tag, mark] of [
     [doRep, 'leader', doRep ? plan({ today, tomorrow, sessions, entries, dec, reps, members, push, att, cfg }) : [], '#rep', 'tib-remind', markRep],
-    [doAdm, 'admin', doAdm ? planAdmin({ today, sessions, entries, dec, lms, members, push, cfg }) : [], '#admin', 'tib-admin', markAdm],
+    [doAdm, 'admin', doAdm ? planAdmin({ today, sessions, entries, dec, lms, members, push, cfg, reps }) : [], '#admin', 'tib-admin', markAdm],
   ]) {
     if (!on) continue;
     console.log(today + ': ' + msgs.length + ' ' + label + ' note(s).');
