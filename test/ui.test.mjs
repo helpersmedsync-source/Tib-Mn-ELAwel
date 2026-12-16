@@ -44,7 +44,9 @@ await until(() => !!api.uid() && text().includes('CVS'), 'owner lands on the adm
 show('admin');
 go('#team'); await until(() => text().includes('توزيع'), 'team screen lists placeholder reps'); show('team');
 go('#settings'); await until(() => text().includes('اسم'), 'settings screen'); show('settings');
+ok2(W.document.querySelectorAll('.exrow').length === 3 && text().includes('الامتحانات'), 'settings list the three exams');
 go('#batch'); await until(() => text().length > 50, 'batch page'); show('batch');
+ok2(!!$('.strip') && $('.strip').textContent.includes('امتحان الـ'), 'countdown shows the nearest exam: ' + ($('.strip') || {}).textContent);
 
 console.log('Add an admin and a rep code from the screens');
 go('#settings'); await sleep(300);

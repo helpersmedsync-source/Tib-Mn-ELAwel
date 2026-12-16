@@ -245,7 +245,19 @@ function treeSvg(leaves, mode, me) {
     '<ellipse cx="180" cy="292" rx="170" ry="9" class="gr"/>' + br + '<path d="M156 294C164 260 168 220 168 184L192 184C192 220 196 260 204 294Z" fill="#7a5232"/>' +
     '<text x="180" y="272" class="tk">' + esc(wA()) + '</text>' + lv + '</svg>';
 }
-function strip() { const n = Math.round((L.parse(C().exam) - L.parse(TODAY())) / 864e5); if (!(n >= 0)) return ''; return '<div class="strip">فاضل <b>' + n + '</b> يوم على امتحان الـ ' + esc(C().mod) + (C().examSet ? '' : '<span> · تاريخ تجريبي</span>') + '</div>'; }
+function examRows() {
+  const xs = L.exams(C());
+  return '<h3 style="margin-top:14px">الامتحانات</h3>' + xs.map((x, i) => '<div class="grid2 exrow"><label class="f">الامتحان<input type="text" maxlength="20" data-in="exn" data-i="' + i + '" value="' + esc(x.n) + '"></label><label class="f">اليوم<input type="date" data-in="exd" data-i="' + i + '" value="' + x.d + '"></label><label class="f">يوم تاني (لو على يومين)<input type="date" data-in="exe" data-i="' + i + '" value="' + (x.e || '') + '"></label><div class="row" style="align-self:end"><button class="btn ghost" data-act="exdel" data-i="' + i + '">شيل</button></div></div>').join('') +
+    '<div class="row"><button class="btn" data-act="exadd">ضيف امتحان</button></div>';
+}
+function strip() {
+  const x = L.nextExam(L.exams(C()), TODAY()); if (!x) return '';
+  const nm = esc(x.n || C().mod), when = dday(x);
+  if (x.on) return '<div class="strip">النهارده امتحان الـ ' + nm + '، بالتوفيق<span> · ' + when + '</span></div>';
+  return '<div class="strip">فاضل <b>' + x.days + '</b> يوم على امتحان الـ ' + nm + '<span> · ' + when + '</span></div>';
+}
+const dmon = s => L.parse(s).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' });
+const dday = x => x.e ? L.parse(x.d).getDate() + ' و' + dmon(x.e) : dmon(x.d);
 
 // Which lists are open or closed, so a screen update doesn't fold them back.
 const dOpen = {};
@@ -365,7 +377,7 @@ function vSettings() {
   const others = S.admins.filter(a => !a.owner);
   return seg('settings') + flashHtml() + '<h1>الإعدادات</h1>' +
     (can('app') ? '<h2>اسم التطبيق</h2><div class="card"><label class="f">الاسم اللي الكل بيشوفه<input type="text" maxlength="30" data-in="cfg" data-k="app" value="' + esc(C().app) + '"></label><p class="sm mute">بيتغير جوه الموقع كله وفي ملخص الواتساب. اسم الأيقونة على الشاشة الرئيسية بيفضل طب.</p></div>' : '') +
-    (can('module') ? '<h2>الموديول والامتحان</h2><div class="card"><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">معاد الامتحان<input type="date" data-in="exam" value="' + esc(C().exam) + '"></label></div><p class="sm mute">اسم الموديول بيظهر في صفحة الدفعة والملخص، ومعاد الامتحان في العداد فوق الشجرة.</p></div>' : '') +
+    (can('module') ? '<h2>الموديول والامتحان</h2><div class="card"><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label></div>' + examRows() + '<p class="sm mute">اسم الموديول بيظهر في صفحة الدفعة والملخص. العداد فوق الشجرة بيعد لأقرب امتحان، ولما يعدي بيروح للي بعده. للعملي اللي على يومين حط اليوم التاني.</p></div>' : '') +
     (canN('roles') || canN('anames') || canN('tan') ? '<h2>الأسامي</h2><div class="card">' : '') +
     (canN('roles') ? '<p class="sm mute">سمّي الأدوار زي ما الدفعة بتقولها، مثلا "ليدر" بدل "' + esc(C().rep) + '". الكلام في كل الشاشات بيتغير معاها.</p><div class="grid2">' +
       fld('rep', 'اللي بيسجل') + fld('reps', 'الجمع') + fld('adm', 'الإدارة') + fld('ta', 'المسؤول عن العملي') + '</div>' : '') +
@@ -640,6 +652,8 @@ function wire() {
         if (!out.length) { toast('الصق الجدول الأول'); return; }
         await run(api.addSessions(out), 'اتضاف ' + out.length + ' حصة للجدول'); bulkTxt = ''; ocrNote = ''; bulkOpen = false; dOpen.bulk = false; break;
       }
+      case 'exadd': { const xs = L.exams(C()), last = xs[xs.length - 1]; xs.push({ n: 'امتحان', d: last ? L.addD(last.e || last.d, 1) : TMR() }); await run(api.setCfg({ exam: xs }), 'اتضاف، غيّر اسمه ومعاده'); break; }
+      case 'exdel': { const xs = L.exams(C()); xs.splice(+b.dataset.i, 1); await run(api.setCfg({ exam: xs }), 'اتشال'); break; }
       case 'delS': if (delArm !== sid) { delArm = sid; break; } delArm = null; await run(api.delSession(sid), 'الحصة اتشالت من الجدول'); break;
       // reps
       case 'unflw': { const x = rep(b.dataset.r); if (!x || !(x.flowers > 0)) return; await run(api.unflower(x.id), 'اتشالت وردة من ' + fn(x)); break; }
@@ -703,7 +717,13 @@ function wire() {
       ocrBusy = ''; e.target.value = ''; render(true);
     }
     if (k === 'only') { LS.set('only', e.target.checked ? '1' : '0'); render(true); }
-    if (k === 'exam' && val) await run(api.setCfg({ exam: val, examSet: true }), 'اتظبط معاد الامتحان');
+    if (k === 'exn' || k === 'exd' || k === 'exe') {
+      const xs = L.exams(C()), x = xs[+e.target.dataset.i]; if (!x) return;
+      if (k === 'exn') { if (!val.trim()) return; x.n = val.trim(); }
+      if (k === 'exd') { if (!val) return; x.d = val; }
+      if (k === 'exe') { if (val && val > x.d) x.e = val; else delete x.e; }
+      await run(api.setCfg({ exam: L.exams({ exam: xs }) }), 'اتظبطت الامتحانات');
+    }
     if (k === 'mod' && val.trim()) await run(api.setCfg({ mod: val.trim() }), 'اتحفظ');
     if (k === 'photo' && pend && e.target.files[0]) { try { const bl = await shrink(e.target.files[0]); pend.photo = { blob: bl, k: 'photo', name: 'صورة.jpg', u: URL.createObjectURL(bl) }; render(true); } catch (x) { toast('مش قادر أقرا الصورة دي'); } }
     if ((k === 'voice' || k === 'pdf') && pend && e.target.files[0]) {

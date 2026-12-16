@@ -73,6 +73,7 @@ await denied(adm.setPerm(sara, 'reps', true), 'admin cannot give themself a swit
 await allowed(own.setPerm(sara, 'reps', true), 'owner turns on reps switch');
 await allowed(own.setPerm(sara, 'module', true), 'owner turns on the module switch');
 await allowed(adm.setCfg({ mod: 'CVS', exam: '2027-01-29' }), 'with the module switch, admin sets module and exam date');
+await allowed(adm.setCfg({ exam: [{ n: 'EOM', d: '2027-01-12' }, { n: 'العملي', d: '2027-01-20', e: '2027-01-21' }] }), 'with the module switch, admin sets the list of exams');
 await allowed(own.setPerm(sara, 'roles', true), 'owner turns on the role words switch');
 await allowed(adm.setCfg({ rep: 'ليدر', reps: 'ليدرز' }), 'with the role words switch, admin renames reps to leaders');
 await denied(adm.setCfg({ 'tan.1': 'د. أحمد' }), 'role words switch alone does not cover TA names');

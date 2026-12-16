@@ -4,7 +4,24 @@ export const TAGS = ['اتلغت', 'اتأجلت', 'اتقدمت', 'المكان
 export const LMST = ['Quiz', 'Assignment', 'Announcement', 'Formative', 'ملف مختلف', 'حاجة تانية'];
 export const SUBJ = ['ANA', 'Physiology', 'BIO', 'Pharma', 'Histology', 'Pathology', 'Micro', 'Para', 'مادة تانية'];
 export const ALLG = ['A', 'B', 'C'].flatMap(x => Array.from({ length: 10 }, (_, i) => x + (i + 1)));
-export const DEFCFG = { app: 'طب', rep: 'مندوب', repF: 'مندوبة', reps: 'مناديب', adm: 'أدمنز', ta: 'معيد', tan: {}, mod: 'CVS', exam: '2027-01-28', examSet: false };
+export const DEFCFG = { app: 'طب', rep: 'مندوب', repF: 'مندوبة', reps: 'مناديب', adm: 'أدمنز', ta: 'معيد', tan: {}, mod: 'CVS' };
+// The module's exams. A practical over two days has an end date (e).
+export const DEFEXAMS = [{ n: 'EOM', d: '2027-01-12' }, { n: 'FOM', d: '2027-01-18' }, { n: 'العملي', d: '2027-01-20', e: '2027-01-21' }];
+const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+// What the settings hold: a list now; an older single date only if someone actually set it.
+export function exams(cfg) {
+  const x = cfg && cfg.exam;
+  if (Array.isArray(x)) return x.filter(e => e && isDay(e.d)).map(e => ({ n: String(e.n || ''), d: e.d, ...(isDay(e.e) && e.e > e.d ? { e: e.e } : {}) })).sort((a, b) => a.d.localeCompare(b.d));
+  if (cfg && cfg.examSet && isDay(x)) return [{ n: cfg.mod || '', d: x }];
+  return DEFEXAMS.map(e => ({ ...e }));
+}
+// The exam the countdown points at: the first one that hasn't ended yet.
+export function nextExam(list, today) {
+  const e = list.find(x => (x.e || x.d) >= today);
+  if (!e) return null;
+  const days = Math.round((parse(e.d) - parse(today)) / 864e5);
+  return { ...e, days: Math.max(0, days), on: today >= e.d };
+}
 export const DOMAIN = 'tib-app.example.com';
 
 export const taOf = g => ((parseInt(String(g).slice(1), 10) - 1) % 5) + 1;
