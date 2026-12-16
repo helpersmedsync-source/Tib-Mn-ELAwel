@@ -1,0 +1,8 @@
+// Firebase web settings for طب. These are not secret: the security rules in firestore.rules protect the data.
+window.TIB_CONFIG = {
+  apiKey: "AIzaSyCyhRDOjDBQI-DZDRYZCVyahVGo8amHYeU",
+  authDomain: "teb-mn-awl.firebaseapp.com",
+  projectId: "teb-mn-awl",
+  messagingSenderId: "409234522310",
+  appId: "1:409234522310:web:3fbf5c17ec3bc8b79057c7"
+};

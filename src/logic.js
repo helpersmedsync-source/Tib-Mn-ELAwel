@@ -1,0 +1,90 @@
+// Pure helpers shared by the screens and the data layer.
+export const TY = { lec: 'محاضرة', lab: 'عملي', gd: 'GD' };
+export const TAGS = ['اتلغت', 'اتأجلت', 'اتقدمت', 'المكان اتغير', 'جزء اتشال', 'جزء اتضاف', 'هاتوا حاجة معاكم', 'فيه تسجيل', 'حاجة غريبة'];
+export const LMST = ['Quiz', 'Assignment', 'Announcement', 'Formative', 'ملف مختلف', 'حاجة تانية'];
+export const SUBJ = ['ANA', 'Physiology', 'BIO', 'Pharma', 'Histology', 'Pathology', 'مادة تانية'];
+export const ALLG = ['A', 'B', 'C'].flatMap(x => Array.from({ length: 10 }, (_, i) => x + (i + 1)));
+export const DEFCFG = { app: 'طب', rep: 'مندوب', repF: 'مندوبة', reps: 'مناديب', adm: 'أدمنز', ta: 'معيد', tan: {}, mod: 'CVS', exam: '2027-01-28', examSet: false };
+export const DOMAIN = 'tib-app.example.com';
+
+export const taOf = g => ((parseInt(String(g).slice(1), 10) - 1) % 5) + 1;
+export const groupsOf = t => ['A', 'B', 'C'].map(x => x + t).concat(['A', 'B', 'C'].map(x => x + (t + 5)));
+export const title = s => s.subj + ' ' + (TY[s.type] || s.type);
+export const forL = s => s.grp ? 'جروب ' + s.grp : 'مجموعات ' + s.ta + ' و' + (s.ta + 5);
+export const assigned = (s, reps) => s.grp ? reps.filter(r => r.g[0] === s.grp) : reps.filter(r => taOf(r.g) === s.ta);
+export const hits = (s, g) => !!g && (s.grp ? g[0] === s.grp : taOf(g) === s.ta);
+export const byTime = (a, b) => ((a.d || '') + (a.t || a.tm || '')).localeCompare((b.d || '') + (b.t || b.tm || ''));
+
+export const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+export const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const addD = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+
+export const etext = e => e.t || (e.tags || []).join('، ');
+
+// One session's state, from the entries logged on it and any admin decision.
+export function status(s, es, dec, today) {
+  if (dec) return dec.none ? 'none' : 'pub';
+  if (!es.length) return s.d > today ? 'later' : 'missing';
+  if (es.some(e => e.k === 'differ')) return 'flag';
+  if (new Set(es.map(e => e.r)).size < 2) return 'wait';
+  return es.some(e => e.k === 'change' || e.k === 'add') ? 'pub' : 'none';
+}
+
+// What the open batch page shows for a published session. No rep names.
+export function pubSession(s, es, dec) {
+  const base = { kind: 's', ref: s.id, d: s.d, t: s.t || '', title: title(s), forL: forL(s), grp: s.grp || null, ta: s.ta || null };
+  if (dec) return { ...base, byAdm: true, txt: dec.txt || '', files: dec.files || [], items: [] };
+  const items = es.filter(e => e.k === 'change' || e.k === 'add').sort(byTime)
+    .map(e => ({ tags: e.tags || [], t: e.t || '', files: e.files || [] }));
+  return { ...base, byAdm: false, txt: '', items };
+}
+export function pubLms(l) {
+  return { kind: 'l', ref: l.id, d: l.d, t: l.tm || '', subj: l.subj, lt: l.lt, txt: l.t || '', files: l.files || [] };
+}
+export const pubFiles = p => (p.files || []).concat(...(p.items || []).map(i => i.files || []));
+// Compare two published docs on what the page shows.
+export const sameShown = (a, b) => JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+function strip(p) { if (!p) return null; const { at, ...rest } = p; return Object.keys(rest).sort().map(k => [k, rest[k]]); }
+
+export function growth(r, entries, lms) {
+  const days = new Set(entries.filter(e => e.r === r.id).map(e => e.d).concat(lms.filter(l => l.r === r.id).map(l => l.d)));
+  return Math.min(5, days.size);
+}
+export const randDigits = n => { const a = new Uint32Array(n); crypto.getRandomValues(a); return Array.from(a, x => x % 10).join(''); };
+export const randKey = n => { const c = 'abcdefghijkmnpqrstuvwxyz23456789'; const a = new Uint32Array(n); crypto.getRandomValues(a); return Array.from(a, x => c[x % c.length]).join(''); };
+export const pw = (code, key) => 'tib.' + code + '.' + key;
+export const emailOf = key => key + '@' + DOMAIN;
+
+// Week 1 of the CVS module, from Med's schedule photo (lectures only).
+export function seedSessions() {
+  const S = [];
+  const add = (id, d, t, e, subj, type, grp, room) => S.push({ id, d, t, e, subj, type, grp, room });
+  const D1 = '2026-12-15', D2 = '2026-12-16', D3 = '2026-12-17';
+  add('t1', D1, '08:30', '10:30', 'Pharma', 'lec', 'B', 'Eng.139');
+  add('t2', D1, '08:30', '10:30', 'ANA', 'lec', 'A', 'Buss.111');
+  add('t3', D1, '10:30', '12:30', 'Pharma', 'lec', 'A', 'Buss.111');
+  add('t4', D1, '12:30', '14:30', 'BIO', 'lec', 'B', 'Buss.111');
+  add('t5', D1, '14:30', '16:30', 'BIO', 'lec', 'A', 'Buss.111');
+  add('w1', D2, '08:30', '10:00', 'Physiology', 'lec', 'A', 'Buss.111');
+  add('w2', D2, '08:30', '10:30', 'BIO', 'lec', 'C', 'ENG.439');
+  add('w3', D2, '10:00', '11:30', 'Physiology', 'lec', 'C', 'Buss.111');
+  add('w4', D2, '12:30', '14:30', 'Pharma', 'lec', 'C', 'Buss.111');
+  add('w5', D2, '14:30', '16:30', 'Physiology', 'lec', 'B', 'Buss.111');
+  add('h1', D3, '08:30', '10:30', 'ANA', 'lec', 'B', 'Buss.316');
+  add('h2', D3, '10:30', '12:30', 'ANA', 'lec', 'C', 'Buss.316');
+  return S;
+}
+export const SEED_GROUPS = ['A1', 'B6', 'C2', 'A7', 'B3', 'C8', 'A4', 'B9', 'C5', 'A10'];
+
+// One line per session: "2026-12-20 08:30 10:30 Pharma lec A Buss.111" (group letter, or 1-5 for a TA's lab pair).
+export function parseSchedule(text) {
+  const out = [], bad = [];
+  text.split(/\n+/).map(l => l.trim()).filter(Boolean).forEach(l => {
+    const m = l.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})\s+(\d{1,2}:\d{2})\s+(\S+)\s+(lec|lab|gd)\s+([ABCabc]|[1-5])\s*(.*)$/);
+    if (!m) { bad.push(l); return; }
+    const p = x => x.padStart(5, '0');
+    const w = m[6].toUpperCase();
+    out.push({ d: m[1], t: p(m[2]), e: p(m[3]), subj: m[4], type: m[5], ...(/\d/.test(w) ? { ta: +w } : { grp: w }), room: m[7].trim() || 'لسه' });
+  });
+  return { out, bad };
+}

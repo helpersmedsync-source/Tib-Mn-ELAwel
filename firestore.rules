@@ -1,0 +1,144 @@
+rules_version = '2';
+// طب: who can read and write what.
+// Public (no sign-in): app names, the login list, the batch page and files an admin or two reps published.
+// Everything else: only signed-in reps and admins. Owner and permissions decide the admin tools.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signed() { return request.auth != null; }
+    function mePath() { return /databases/$(database)/documents/members/$(request.auth.uid); }
+    function isMember() { return signed() && exists(mePath()); }
+    function me() { return get(mePath()).data; }
+    function isOwner() { return isMember() && me().role == 'owner'; }
+    function isAdmin() { return isMember() && me().role in ['owner', 'admin']; }
+    function isRep() { return isMember() && me().role == 'rep'; }
+    function perms() { return get(/databases/$(database)/documents/admins/$(me().id)).data.get('perms', {}); }
+    function can(k) { return isOwner() || (isAdmin() && perms().get(k, false) == true); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function ownerDoc() { return /databases/$(database)/documents/meta/owner; }
+
+    // Owner is claimed once, by the first person who sets the site up.
+    match /meta/owner {
+      allow read: if true;
+      allow create: if signed() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // App name, role words, module and exam date.
+    match /meta/cfg {
+      allow read: if true;
+      allow create: if isOwner();
+      allow update: if isAdmin()
+        && (!changed().hasAny(['app']) || can('app'))
+        && (!changed().hasAny(['rep', 'repF', 'reps', 'adm', 'ta', 'tan']) || can('names'));
+      allow delete: if false;
+    }
+
+    // Which subgroup logs in with which account key, and admin user names.
+    match /pub/login {
+      allow read: if true;
+      allow create: if isOwner();
+      allow update: if isOwner() || (can('reps') && !changed().hasAny(['a']));
+      allow delete: if false;
+    }
+
+    // Tree for the open batch page: leaf sizes and flowers, no names.
+    match /pub/tree {
+      allow read: if true;
+      allow write: if isMember();
+    }
+
+    match /members/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || isAdmin());
+      // The first owner claims the site in the same batch that writes meta/owner.
+      allow create: if (signed() && request.auth.uid == uid
+                        && request.resource.data.role == 'owner'
+                        && getAfter(ownerDoc()).data.uid == request.auth.uid)
+                    || isOwner()
+                    || (can('reps') && request.resource.data.role == 'rep');
+      allow update: if isOwner();
+      allow delete: if isOwner() || (can('reps') && resource.data.role == 'rep');
+    }
+
+    match /admins/{aid} {
+      allow read: if isMember();
+      allow create: if isOwner()
+                    || (signed() && request.resource.data.owner == true
+                        && request.resource.data.uid == request.auth.uid
+                        && getAfter(ownerDoc()).data.uid == request.auth.uid);
+      allow update: if isOwner() || (can('names') && changed().hasOnly(['name']));
+      allow delete: if isOwner();
+    }
+
+    // Login codes, so an admin can send them again. Rep codes for admins with the reps switch, admin codes for the owner only.
+    match /rcodes/{rid} {
+      allow read, write: if can('reps');
+    }
+    match /acodes/{aid} {
+      allow read, write: if isOwner();
+    }
+
+    match /reps/{rid} {
+      allow read: if isMember();
+      allow create, delete: if can('reps');
+      allow update: if can('reps') || (isAdmin() && changed().hasOnly(['flowers']));
+    }
+
+    match /sessions/{sid} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    match /entries/{eid} {
+      allow read: if isMember();
+      allow create: if (isRep() && request.resource.data.r == me().id) || isAdmin();
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /lms/{lid} {
+      allow read: if isMember();
+      allow create: if (isRep() && request.resource.data.r == me().id && request.resource.data.st == 'new') || isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /dec/{sid} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    // "Will you attend tomorrow?" answers.
+    match /att/{id} {
+      allow read: if isMember();
+      allow create, update: if isRep() && request.resource.data.r == me().id
+                            && id == me().id + '_' + request.resource.data.d;
+      allow delete: if isAdmin() || (isRep() && resource.data.r == me().id);
+    }
+
+    // What the whole batch sees.
+    match /pubItems/{id} {
+      allow read: if true;
+      allow write: if isMember();
+    }
+
+    // Voice notes, PDFs and photos, stored in pieces of up to about 900 KB.
+    match /files/{fid} {
+      allow read: if isMember() || resource.data.pub == true;
+      allow create: if isMember() && request.resource.data.by == request.auth.uid
+                    && request.resource.data.pub == false
+                    && request.resource.data.size <= 12000000;
+      allow update: if isMember() && changed().hasOnly(['pub']);
+      allow delete: if isAdmin();
+
+      match /c/{i} {
+        allow read: if isMember() || get(/databases/$(database)/documents/files/$(fid)).data.pub == true;
+        allow create: if isMember()
+                      && get(/databases/$(database)/documents/files/$(fid)).data.by == request.auth.uid
+                      && request.resource.data.b is bytes
+                      && request.resource.data.b.size() <= 950000;
+        allow delete: if isAdmin();
+      }
+    }
+  }
+}

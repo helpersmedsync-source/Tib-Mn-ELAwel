@@ -1,0 +1,156 @@
+// Runs the real data layer against the local Firebase emulators and checks who can do what.
+import { initializeApp } from 'firebase/app';
+import { initializeAuth, inMemoryPersistence, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
+import { initializeFirestore, memoryLocalCache, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, updateDoc, query, where, terminate } from 'firebase/firestore';
+import { makeApi } from '../src/data.js';
+import * as L from '../src/logic.js';
+
+const cfg = { apiKey: 'demo-key', authDomain: 'demo-tib.firebaseapp.com', projectId: 'demo-tib', appId: '1:1:web:1' };
+const AUTH = 'http://127.0.0.1:9099';
+let n = 0, fails = 0;
+function client(name) {
+  const app = initializeApp(cfg, name + (n++));
+  const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+  connectAuthEmulator(auth, AUTH, { disableWarnings: true });
+  const db = initializeFirestore(app, { localCache: memoryLocalCache(), ignoreUndefinedProperties: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  return makeApi(app, auth, db, { authEmu: AUTH });
+}
+const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { fails++; console.log('  FAIL ' + m); } };
+async function allowed(p, m) { try { await p; ok(true, m); } catch (e) { ok(false, m + ' -> ' + e.code); } }
+async function denied(p, m) { try { await p; ok(false, m + ' (was allowed)'); } catch (e) { ok(e.code === 'permission-denied', m + (e.code === 'permission-denied' ? '' : ' -> ' + e.code)); } }
+const get = (api, ...p) => getDoc(doc(api.db, ...p));
+const list = async (api, col, q) => (await getDocs(q ? query(collection(api.db, col), q) : collection(api.db, col))).docs.map(d => ({ id: d.id, ...d.data() }));
+
+// clean slate
+await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-tib/databases/(default)/documents', { method: 'DELETE' });
+await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-tib/accounts', { method: 'DELETE' });
+
+const pub = client('pub'), own = client('own'), adm = client('adm'), rep1 = client('rep1'), rep2 = client('rep2'), bad = client('bad');
+const TODAY = '2026-12-15';
+
+console.log('Before setup');
+ok(!(await get(pub, 'meta', 'owner')).exists(), 'no owner yet, readable by anyone');
+
+console.log('Owner setup');
+await allowed(own.setupOwner({ name: 'Med', user: 'med', code: '123456' }), 'first person claims the site');
+ok((await get(pub, 'meta', 'cfg')).data().app === 'طب', 'app name is طب');
+ok((await list(own, 'reps')).length === 10, '10 placeholder reps');
+ok((await list(own, 'sessions')).length === 12, '12 CVS week-1 lectures');
+const login = (await get(pub, 'pub', 'login')).data();
+ok(login.a.med && !login.g.A1, 'login list has the owner only');
+
+console.log('Stranger with their own account');
+const cred = await createUserWithEmailAndPassword(bad.auth, 'x@x.com', 'xxxxxx1');
+const buid = cred.user.uid;
+await denied(setDoc(doc(bad.db, 'members', buid), { role: 'owner', id: 'a_x' }), 'cannot make themself owner');
+await denied(setDoc(doc(bad.db, 'meta', 'owner'), { uid: buid }), 'cannot take over meta/owner');
+await denied(getDocs(collection(bad.db, 'reps')), 'cannot read reps');
+await denied(getDocs(collection(bad.db, 'sessions')), 'cannot read sessions');
+await denied(getDocs(collection(bad.db, 'acodes')), 'cannot read admin codes');
+await denied(getDocs(collection(bad.db, 'rcodes')), 'cannot read rep codes');
+await denied(setDoc(doc(bad.db, 'pubItems', 'x'), { d: TODAY }), 'cannot write the batch page');
+await denied(updateDoc(doc(bad.db, 'meta', 'cfg'), { app: 'hacked' }), 'cannot rename app');
+await allowed(getDocs(collection(pub.db, 'pubItems')), 'anyone can read the batch page');
+await denied(getDocs(collection(pub.db, 'entries')), 'signed-out cannot read entries');
+
+console.log('Owner adds an admin');
+const sCode = await own.addAdmin({ name: 'Sara', user: 'sara' });
+ok(/^\d{6}$/.test(sCode), 'admin code is 6 digits');
+const sKey = (await get(pub, 'pub', 'login')).data().a.sara;
+await allowed(adm.signInKey(sKey, sCode), 'admin signs in with user name + code');
+await adm.signInKey(sKey, '000000').then(() => ok(false, 'wrong code is refused'), e => ok(e.code.startsWith('auth/'), 'wrong code is refused'));
+await adm.signInKey(sKey, sCode);
+const admins = await list(own, 'admins');
+const sara = admins.find(a => a.user === 'sara');
+await denied(adm.addRep({ name: 'X', g: 'A2', f: 0 }), 'admin without the reps switch cannot add reps');
+await denied(updateDoc(doc(adm.db, 'meta', 'cfg'), { app: 'تست' }), 'admin without the app switch cannot rename the app');
+await denied(updateDoc(doc(adm.db, 'meta', 'cfg'), { rep: 'ليدر' }), 'admin without the names switch cannot change role words');
+await allowed(adm.setCfg({ mod: 'CVS', exam: '2027-01-29' }), 'any admin can set module and exam date');
+await denied(getDocs(collection(adm.db, 'acodes')), 'admin cannot read admin codes');
+await denied(adm.setPerm(sara.id, 'reps', true), 'admin cannot give themself a switch');
+await allowed(own.setPerm(sara.id, 'reps', true), 'owner turns on reps switch');
+await allowed(own.setPerm(sara.id, 'names', true), 'owner turns on names switch');
+await allowed(adm.setCfg({ rep: 'ليدر', reps: 'ليدرز' }), 'with names switch, admin renames reps to leaders');
+await denied(updateDoc(doc(adm.db, 'meta', 'cfg'), { app: 'تست' }), 'still cannot rename the app');
+await allowed(own.setCfg({ app: 'طب' }), 'owner can rename the app');
+
+console.log('Admin with the reps switch sets up reps');
+const reps = await list(adm, 'reps');
+const r1 = reps.find(r => r.g === 'A1'), r2 = reps.find(r => r.g === 'B6');
+await allowed(adm.renameRep(r1.id, 'أحمد'), 'rename a rep');
+const c1 = await adm.issueRepCode(r1);
+const c2 = await adm.issueRepCode({ ...r2 });
+ok(/^\d{4}$/.test(c1), 'rep code is 4 digits');
+await allowed(getDocs(collection(adm.db, 'rcodes')), 'admin with reps switch reads rep codes');
+const lg = (await get(pub, 'pub', 'login')).data();
+ok(lg.g.A1 && lg.g.B6, 'login list has A1 and B6');
+
+console.log('Reps');
+await allowed(rep1.signInKey(lg.g.A1, c1), 'rep A1 signs in with group + code');
+await allowed(rep2.signInKey(lg.g.B6, c2), 'rep B6 signs in');
+await rep1.signInKey(lg.g.A1, '0000').then(() => ok(false, 'wrong rep code refused'), e => ok(e.code.startsWith('auth/'), 'wrong rep code refused'));
+await rep1.signInKey(lg.g.A1, c1);
+await allowed(getDocs(collection(rep1.db, 'sessions')), 'rep reads the schedule');
+await denied(getDocs(collection(rep1.db, 'rcodes')), 'rep cannot read codes');
+await denied(rep1.addSession({ d: TODAY, t: '09:00' }), 'rep cannot add sessions');
+await denied(rep1.renameRep(r1.id, 'x'), 'rep cannot rename');
+await denied(updateDoc(doc(rep1.db, 'members', rep1.uid()), { role: 'owner' }), 'rep cannot promote themself');
+await denied(setDoc(doc(rep1.db, 'entries', 'fake'), { s: 't1', r: r2.id, k: 'none', d: TODAY }), 'rep cannot log in another rep\'s name');
+
+const blob = new Blob([new Uint8Array(2_000_000).map((_, i) => i % 251)], { type: 'audio/webm' });
+const f = await rep1.uploadFile(blob, 'voice', 'تسجيل', null);
+ok(f.id, 'rep uploads a 2 MB voice note (3 pieces)');
+const back = await rep2.getFileBlob(f.id);
+ok(back && back.size === 2_000_000, 'another rep reads it back whole');
+await denied(pub.getFileBlob(f.id), 'signed-out cannot read an unpublished file');
+await denied(setDoc(doc(rep2.db, 'files', f.id, 'c', '009'), { b: null }), 'other rep cannot add pieces to it');
+
+const ss = await list(rep1, 'sessions');
+const s1 = ss.find(s => L.assigned ? true : true && s.d === '2026-12-15');
+const e1 = rep1.logEntry({ s: s1.id, r: r1.id, k: 'change', tags: ['اتأجلت'], t: 'اتأجلت لبكرة', d: TODAY, tm: '08:10', files: [f] });
+await allowed(e1.done, 'rep A1 logs a change with a voice note');
+await denied(updateDoc(doc(rep1.db, 'entries', e1.id), { t: 'x' }), 'entries cannot be edited after');
+const e2 = rep2.logEntry({ s: s1.id, r: r2.id, k: 'change', tags: ['اتأجلت'], t: 'اتأجلت', d: TODAY, tm: '08:12', files: [] });
+await allowed(e2.done, 'rep B6 confirms');
+await allowed(rep1.setAtt(r1.id, '2026-12-16', 1), 'rep answers attendance');
+await denied(rep1.setAtt(r2.id, '2026-12-16', 1), 'not for another rep');
+const lm = rep1.reportLms({ r: r1.id, subj: 'ANA', lt: 'quiz', t: 'كويز', d: TODAY, tm: '08:20', files: [] });
+await allowed(lm.done, 'rep reports an LMS item');
+await denied(rep1.setLms(lm.id, 'pub'), 'rep cannot publish LMS');
+
+console.log('Publishing to the batch page');
+async function state(api, me) {
+  return { me, reps: await list(api, 'reps'), sessions: await list(api, 'sessions'), entries: await list(api, 'entries'), lms: await list(api, 'lms'),
+    dec: Object.fromEntries((await list(api, 'dec')).map(d => [d.id, d])), pubItems: await list(api, 'pubItems'), tree: (await get(api, 'pub', 'tree')).data() };
+}
+await rep1.reconcile(await state(rep1, { role: 'rep', id: r1.id }), TODAY);
+let items = await list(pub, 'pubItems');
+const it = items.find(i => i.id === 's_' + s1.id);
+ok(it && it.items.length === 2 && !JSON.stringify(it).includes('أحمد'), 'confirmed change shows on the batch page, no rep names');
+ok(await pub.getFileBlob(f.id).then(b => b.size === 2_000_000), 'its voice note is now readable by anyone with the page');
+const tr = (await get(pub, 'pub', 'tree')).data();
+ok(tr.L.length === 10 && !JSON.stringify(tr).includes('أحمد'), 'tree has 10 leaves and no names');
+await allowed(adm.setLms(lm.id, 'pub'), 'admin publishes the LMS item');
+await allowed(adm.decide(ss[1].id, { none: false, txt: 'المحاضرة في مدرج 2' }), 'admin publishes their own change');
+await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY);
+items = await list(pub, 'pubItems');
+ok(items.some(i => i.id === 'l_' + lm.id) && items.some(i => i.id === 's_' + ss[1].id), 'LMS item and admin change on the batch page');
+await allowed(adm.delSession(ss[1].id), 'admin deletes a session');
+await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY);
+ok(!(await list(pub, 'pubItems')).some(i => i.id === 's_' + ss[1].id), 'its batch page item goes too');
+
+console.log('Moving and removing');
+await allowed(adm.moveRep({ ...r1, key: lg.g.A1 }, 'B6', { ...r2, key: lg.g.B6 }), 'swap A1 and B6');
+const lg2 = (await get(pub, 'pub', 'login')).data();
+ok(lg2.g.B6 === lg.g.A1 && lg2.g.A1 === lg.g.B6, 'login list follows the swap');
+await allowed(rep1.signInKey(lg2.g.B6, c1), 'rep keeps their code after the move');
+const r2now = (await list(adm, 'reps')).find(r => r.id === r2.id);
+await allowed(adm.removeRep(r2now), 'remove a rep');
+await denied(rep2.signInKey(lg.g.B6, c2).then(() => getDocs(collection(rep2.db, 'sessions'))), 'removed rep loses access');
+await denied(adm.removeAdmin(sara), 'admin cannot remove admins');
+await allowed(own.removeAdmin(sara), 'owner removes the admin');
+await denied(getDocs(collection(adm.db, 'sessions')), 'removed admin loses access');
+
+console.log(fails ? fails + ' FAILED' : 'all passed');
+process.exit(fails ? 1 : 0);

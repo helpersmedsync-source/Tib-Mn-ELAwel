@@ -1,0 +1,648 @@
+import * as L from './logic.js';
+
+const S = { cfg: null, owner: undefined, login: { g: {}, a: {} }, tree: { L: [] }, pubItems: [], user: undefined, me: undefined, reps: [], admins: [], sessions: [], entries: [], lms: [], dec: {}, att: {}, codes: {}, loaded: {} };
+let api = null;
+export const _S = S;
+
+// ---------- small helpers ----------
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TODAY = () => L.iso(new Date());
+const TMR = () => L.addD(TODAY(), 1);
+const dfull = s => L.parse(s).toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
+const rel = s => s === TODAY() ? 'النهارده' : s === TMR() ? 'بكرة' : s === L.addD(TODAY(), -1) ? 'امبارح' : dfull(s);
+const ft = t => { if (!t) return ''; let [h, m] = t.split(':').map(Number); const p = h < 12 ? 'ص' : 'م'; h = h % 12 || 12; return h + ':' + String(m).padStart(2, '0') + ' ' + p; };
+const nowT = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const C = () => ({ ...L.DEFCFG, ...(S.cfg || {}), tan: { ...((S.cfg && S.cfg.tan) || {}) } });
+const gx = (r, m, f) => r && r.f ? f : m;
+const fn = r => (r && r.name ? r.name.split(' ')[0] : '؟');
+const wR = r => gx(r, C().rep, C().repF);
+const wRs = () => 'ال' + C().reps;
+const wA = () => 'ال' + C().adm;
+const wT = () => 'ال' + C().ta;
+const lA = () => (/^ل/.test(C().adm) ? 'ل' : 'لل') + C().adm;
+const REPS = () => S.reps.filter(r => !r.off);
+const rep = id => S.reps.find(r => r.id === id) || { id, name: 'حد اتشال', g: '-', f: 0 };
+const mate = r => REPS().find(x => L.taOf(x.g) === L.taOf(r.g) && x.id !== r.id) || null;
+const isAdm = () => !!S.me && (S.me.role === 'owner' || S.me.role === 'admin');
+const isOwner = () => !!S.me && S.me.role === 'owner';
+const meAdm = () => isAdm() ? S.admins.find(a => a.id === S.me.id) : null;
+const meRep = () => S.me && S.me.role === 'rep' ? S.reps.find(r => r.id === S.me.id && !r.off) : null;
+const can = k => { if (isOwner()) return true; const a = meAdm(); return !!(a && a.perms && a.perms[k]); };
+const canSet = () => can('app') || can('names') || isOwner();
+const ents = id => S.entries.filter(e => e.s === id).sort(L.byTime);
+const stOf = s => L.status(s, ents(s.id), S.dec[s.id], TODAY());
+const KIND_LAB = { missing: 'ناقص', wait: 'مستني تأكيد', flag: 'اختلاف', pub: 'اتنشر', none: 'مفيش جديد', later: 'جاية' };
+const link = () => location.origin + location.pathname;
+
+function errMsg(e) {
+  const c = String(e && (e.code || e.message) || '');
+  if (c.includes('permission-denied')) return 'مش مسموحلك تعمل ده';
+  if (c.includes('unavailable') || c.includes('network')) return 'مفيش نت دلوقتي، جرب تاني';
+  if (c.includes('too-many-requests')) return 'محاولات كتير، استنى شوية وجرب تاني';
+  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'الكود مش مظبوط، جرب تاني';
+  if (c.includes('email-already-in-use')) return 'الاسم ده متاخد، اختار اسم تاني';
+  if (c.includes('owner-exists')) return 'فيه مالك متسجل خلاص';
+  return 'حصلت مشكلة، جرب تاني (' + c.slice(0, 40) + ')';
+}
+async function run(p, ok) { try { const v = await p; if (ok) toast(ok); return v; } catch (e) { console.error(e); toast(errMsg(e)); return undefined; } }
+
+// ---------- files ----------
+const URLS = new Map();
+async function fileUrl(id) {
+  if (URLS.has(id)) return URLS.get(id);
+  const p = api.getFileBlob(id).then(b => b ? URL.createObjectURL(b) : null).catch(() => null);
+  URLS.set(id, p);
+  const u = await p; if (!u) URLS.delete(id); return u;
+}
+function attHtml(list) {
+  if (!list || !list.length) return '';
+  return '<div class="att">' + list.map(f =>
+    f.k === 'voice' ? '<audio controls preload="none" data-f="' + esc(f.id) + '" aria-label="رسالة صوتية"></audio>' :
+    f.k === 'photo' ? '<img alt="صورة مرفقة" class="ph" data-f="' + esc(f.id) + '" data-act="photo">' :
+    '<button type="button" class="pdfchip" data-act="pdf" data-f="' + esc(f.id) + '" data-n="' + esc(f.name) + '"><b>PDF</b><span>' + esc(f.name) + '</span></button>').join('') + '</div>';
+}
+function hydrate() {
+  app().querySelectorAll('audio[data-f],img[data-f]').forEach(async el => {
+    const u = await fileUrl(el.dataset.f);
+    if (u) el.src = u; else { const n = document.createElement('span'); n.className = 'sm mute'; n.textContent = 'الملف ده مش متاح دلوقتي'; el.replaceWith(n); }
+  });
+  app().querySelectorAll('audio[data-u],img[data-u]').forEach(el => { el.src = el.dataset.u; });
+}
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/'; let pdfp = null;
+const loadS = src => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = no; document.head.appendChild(e); });
+function pdfLib() { if (!pdfp) { pdfp = loadS(PDFJS + 'pdf.min.js').then(() => loadS(PDFJS + 'pdf.worker.min.js')).then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; return window.pdfjsLib; }); pdfp.catch(() => { pdfp = null; }); } return pdfp; }
+async function showPdf(id, name) {
+  const ov = document.getElementById('ov');
+  ov.innerHTML = '<div class="pdfv"><div class="pdfh"><b>' + esc(name) + '</b><span><a class="btn" id="pdfDl" download="' + esc(name) + '" hidden>حمّل</a> <button class="btn" data-act="ovclose">قفل</button></span></div><div id="pdfPages"><p style="color:#fff">بيفتح الملف…</p></div></div>'; ov.classList.add('on');
+  const box = document.getElementById('pdfPages');
+  try {
+    const u = await fileUrl(id); if (!u) throw new Error('nofile');
+    const dl = document.getElementById('pdfDl'); if (dl) { dl.href = u; dl.hidden = false; }
+    const b = await (await fetch(u)).arrayBuffer();
+    const lib = await pdfLib();
+    const docu = await lib.getDocument({ data: new Uint8Array(b), isEvalSupported: false }).promise;
+    box.innerHTML = ''; const W = Math.min(box.clientWidth || 340, 700), n = Math.min(docu.numPages, 30);
+    for (let i = 1; i <= n; i++) {
+      if (!ov.classList.contains('on')) return;
+      const pg = await docu.getPage(i); const sc = W / pg.getViewport({ scale: 1 }).width; const vp = pg.getViewport({ scale: sc * Math.min(2, window.devicePixelRatio || 1) });
+      const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; cv.style.width = W + 'px'; cv.setAttribute('aria-label', 'صفحة ' + i); box.appendChild(cv);
+      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    }
+    if (docu.numPages > n) box.insertAdjacentHTML('beforeend', '<p style="color:#fff">ودي أول ' + n + ' صفحة من ' + docu.numPages + '. حمّل الملف عشان تشوفه كله.</p>');
+  } catch (x) { box.innerHTML = '<p style="color:#fff">مش قادر أعرض الملف هنا دلوقتي. جرب تاني وإنت متصل بالنت، أو دوس حمّل.</p>'; }
+}
+function showPhoto(src) {
+  const ov = document.getElementById('ov');
+  ov.innerHTML = '<div class="pdfv"><div class="pdfh"><b>صورة</b><button class="btn" data-act="ovclose">قفل</button></div><img alt="صورة مرفقة" src="' + esc(src) + '" style="max-width:100%;display:block;margin:auto;border-radius:10px"></div>';
+  ov.classList.add('on');
+}
+function shrink(file) {
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file); const im = new Image();
+    im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? ok(b) : no(), 'image/jpeg', 0.75); };
+    im.onerror = () => { URL.revokeObjectURL(u); no(); }; im.src = u;
+  });
+}
+
+// ---------- recording ----------
+let rec = null;
+const fmtS = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+function stopRec(keep) { if (!rec) return; rec.keep = keep; try { rec.mr.stop(); } catch (x) {} }
+async function toggleRec() {
+  if (rec) { stopRec(true); return; }
+  const fallback = () => { toast('المايك مش متاح، اختار تسجيل من الموبايل'); const i = document.getElementById('voiceIn'); if (i) i.click(); };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return fallback();
+  let strm; try { strm = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (x) { return fallback(); }
+  const mr = new MediaRecorder(strm), ch = [];
+  rec = { mr, secs: 0, keep: true, t: setInterval(() => { if (!rec) return; rec.secs++; const b = document.querySelector('[data-act=rec]'); if (b) b.textContent = 'وقّف التسجيل ' + fmtS(rec.secs); if (rec.secs >= 180) stopRec(true); }, 1000) };
+  mr.ondataavailable = e => { if (e.data && e.data.size) ch.push(e.data); };
+  mr.onstop = () => {
+    const r0 = rec; rec = null; clearInterval(r0.t); strm.getTracks().forEach(t => t.stop());
+    if (!r0.keep || !pend) { render(true); return; }
+    const b = new Blob(ch, { type: mr.mimeType || 'audio/webm' });
+    pend.files.push({ blob: b, k: 'voice', name: 'تسجيل ' + fmtS(r0.secs), u: URL.createObjectURL(b) }); render(true); toast('الصوت اتسجل');
+  };
+  mr.start(); render(true);
+}
+
+// ---------- forms ----------
+let openF = null, pend = null, busy = false;
+const newPend = () => ({ tags: [], text: '', photo: null, files: [], subj: 'Pharma', lt: 'Quiz' });
+const formOk = k => !!(pend && !busy && (pend.text.trim() || pend.photo || pend.files.length || (k !== 'lms' && pend.tags.length)));
+function formHtml(kind, sid) {
+  const hint = { change: 'إيه اللي حصل؟', add: 'إيه اللي عاوز تضيفه؟', differ: 'إيه اللي إنت شايفه مختلف؟', lms: 'إيه اللي لقيته على الـ LMS؟' }[kind];
+  const top = kind === 'lms'
+    ? '<label class="f">المادة<select data-in="subj">' + L.SUBJ.map(x => '<option' + (pend.subj === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label><div class="tags">' + L.LMST.map(x => '<button type="button" data-act="lt" data-v="' + x + '" aria-pressed="' + (pend.lt === x) + '">' + x + '</button>').join('') + '</div>'
+    : '<div class="tags">' + L.TAGS.map(x => '<button type="button" data-act="tag" data-v="' + x + '" aria-pressed="' + pend.tags.includes(x) + '">' + x + '</button>').join('') + '</div>';
+  return '<div class="card" style="background:var(--bg);margin:12px 0 0"><h3>' + hint + '</h3>' + top +
+    '<textarea data-in="text" placeholder="' + (kind === 'lms' ? 'مثلا: فيه assignment جديد بيقفل الحد بالليل' : 'مثلا: الـ lab اتنقل لمعمل 2 في الدور التالت') + '">' + esc(pend.text) + '</textarea>' +
+    '<div class="row" style="margin-top:8px"><button type="button" class="file' + (rec ? ' rec' : '') + '" data-act="rec">' + (rec ? 'وقّف التسجيل ' + fmtS(rec.secs) : 'سجّل صوت') + '</button>' +
+    '<label class="file">' + (pend.photo ? 'غيّر الصورة' : '+ صورة') + '<input type="file" accept="image/*" data-in="photo"></label>' +
+    '<label class="file">+ PDF<input type="file" accept="application/pdf,.pdf" data-in="pdf"></label>' +
+    '<label class="file">+ ملف صوت<input type="file" accept="audio/*" data-in="voice" id="voiceIn"></label></div>' +
+    (pend.files.length ? '<div class="att">' + pend.files.map((f, i) => f.k === 'voice'
+      ? '<span class="pf" style="flex-basis:100%;max-width:340px"><audio controls preload="metadata" data-u="' + f.u + '" aria-label="الصوت اللي سجلته" style="flex:1;height:36px"></audio><button type="button" data-act="unfile" data-i="' + i + '" aria-label="شيل الصوت">×</button></span>'
+      : '<span class="pf"><b>PDF</b> ' + esc(f.name) + '<button type="button" data-act="unfile" data-i="' + i + '" aria-label="شيل الملف">×</button></span>').join('') + '</div>' : '') +
+    (pend.photo ? '<span class="pf" style="margin-top:8px"><img alt="" data-u="' + pend.photo.u + '" style="max-width:120px;border-radius:10px"><button type="button" data-act="unphoto" aria-label="شيل الصورة">×</button></span>' : '') +
+    '<div class="row"><button class="btn pri" data-act="submit" data-k="' + kind + '" data-s="' + (sid || '') + '"' + (formOk(kind) ? '' : ' disabled') + '>' + (busy ? 'بيرفع…' : 'ابعت') + '</button><button class="btn ghost" data-act="cancel">إلغاء</button></div></div>';
+}
+async function uploadPend() {
+  const out = [];
+  const all = pend.files.slice(); if (pend.photo) all.push(pend.photo);
+  for (const f of all) out.push(await api.uploadFile(f.blob, f.k, f.name, p => { const b = document.querySelector('[data-act=submit]'); if (b) b.textContent = 'بيرفع… ' + Math.round(p * 100) + '%'; }));
+  return out;
+}
+
+// ---------- rep screen ----------
+function entryHtml(e) {
+  const r = rep(e.r);
+  let body = e.k === 'none' ? '<span class="mute">مفيش جديد</span>' : e.k === 'confirm' ? '<span class="mute">أكد الكلام ده</span>' : '';
+  if (e.k === 'add') body = '<span class="mute">ضاف: </span>';
+  if (e.k === 'differ') body = '<span class="mute">' + gx(r, 'شايف', 'شايفة') + ' حاجة تانية: </span>';
+  const tags = (e.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('');
+  return '<li><b>' + esc(fn(r)) + '</b> <span class="meta">(' + esc(r.g) + ') · ' + (e.d === TODAY() ? '' : rel(e.d) + ' ') + ft(e.tm) + '</span><div>' + body + tags + (e.t ? esc(e.t) : '') + '</div>' + attHtml(e.files) + '</li>';
+}
+function taskCard(s, r) {
+  const es = ents(s.id), stt = stOf(s), mine = es.some(e => e.r === r.id);
+  const others = L.assigned(s, REPS()).filter(x => x.id !== r.id).map(fn);
+  const lab = { missing: 'ناقص', wait: mine ? 'مستني تأكيد' : 'محتاج تأكيدك', flag: 'عند ' + wA(), pub: 'اتنشر', none: 'مفيش جديد', later: 'جاية' }[stt];
+  let act = '';
+  const form = openF && openF.s === s.id ? formHtml(openF.k, s.id) : '';
+  if (!form) {
+    if (stt === 'missing') act = '<div class="row"><button class="btn dk" data-act="none" data-s="' + s.id + '">مفيش جديد</button><button class="btn pri" data-act="open" data-k="change" data-s="' + s.id + '">فيه تغيير</button></div>';
+    else if (stt === 'wait' && !mine) {
+      const ch = es.some(e => e.k === 'change' || e.k === 'add');
+      act = ch ? '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، أكد</button><button class="btn" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">كلامي مختلف</button></div>'
+        : '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، مفيش جديد</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">لأ، فيه تغيير</button></div>';
+    } else if (mine) act = '<p class="done">إنت سجلت دي، شكرا' + (stt === 'wait' ? '. مستنيين حد من زمايلك يأكد' : '') + '</p>';
+    else if (stt === 'flag') act = '<p class="sm mute">فيه كلامين مختلفين، و' + wA() + ' هيأكدوا قبل ما تتنشر.</p>';
+    else if (stt === 'pub' || stt === 'none') act = '<p class="done">' + (stt === 'pub' ? 'اتنشرت للدفعة' : 'اتأكد إن مفيش جديد') + '</p><div class="row"><button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button></div>';
+  }
+  return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + L.forL(s) + ' · ' + ft(s.t) + (s.e ? ' لـ ' + ft(s.e) : '') + ' · ' + esc(s.room) + '</div></div><span class="chip ' + stt + '">' + lab + '</span></div>' +
+    (others.length ? '<div class="meta" style="margin-top:6px">معاك فيها: ' + others.map(esc).join('، ') + '</div>' : '') +
+    (es.length ? '<ol class="hist">' + es.map(entryHtml).join('') + '</ol>' : '') + act + form + '</article>';
+}
+
+// ---------- tree ----------
+const LEAF = 'M0 0C9-8 11-22 0-34C-11-22-9-8 0 0Z';
+const GREENS = ['#cfe3a0', '#a9d16f', '#84bf4f', '#5ea63b', '#3f8c2f', '#2b7024'];
+function flower(x, y) { return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')">' + [0, 72, 144, 216, 288].map(a => '<circle r="3.4" cx="' + (4 * Math.cos(a * Math.PI / 180)).toFixed(1) + '" cy="' + (4 * Math.sin(a * Math.PI / 180)).toFixed(1) + '" fill="#ff8fb1"/>').join('') + '<circle r="2.3" fill="#ffd23f"/></g>'; }
+function liveLeaves() { return REPS().slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => ({ id: r.id, name: fn(r), t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(3, r.flowers || 0) })); }
+function treeSvg(leaves, mode, me) {
+  const E = [[50, 132], [104, 76], [180, 50], [256, 76], [310, 132]];
+  const OFF = [[-16, -2, -38], [16, -6, 34], [0, -24, 0], [-32, -22, -55], [32, -26, 52], [0, -44, 0]];
+  let br = '', lv = '';
+  E.forEach(([ex, ey], i) => {
+    const t = i + 1;
+    br += '<path d="M180 186Q' + ((180 + ex) / 2) + ' ' + ((ey + 186) / 2 + 18) + ' ' + ex + ' ' + ey + '" class="br"/>';
+    if (mode === 'admin') br += '<text x="' + ex + '" y="' + (ey + 28) + '" class="tl">' + t + ' و' + (t + 5) + '</text>';
+    leaves.filter(x => x.t === t).forEach((r, j) => {
+      const [dx, dy, rot] = OFF[j % 6]; const lx = ex + dx, ly = ey + dy, lev = r.l || 0, sc = .6 + .13 * lev, mine = !!me && r.id === me;
+      const rad = rot * Math.PI / 180, tx = lx + 34 * sc * Math.sin(rad), ty = ly - 34 * sc * Math.cos(rad);
+      const fls = Math.min(3, r.f || 0); let f = ''; for (let k = 0; k < fls; k++) f += flower(tx + (k - (fls - 1) / 2) * 9, ty - 3);
+      const act = mode === 'admin' || mine;
+      lv += '<g class="leaf' + (mine ? ' me' : '') + '"' + (act ? ' data-act="leaf" data-r="' + r.id + '" role="button" tabindex="0" aria-label="ورقة ' + esc(r.name || '') + '"' : '') + '>' +
+        '<path d="' + LEAF + '" transform="translate(' + lx + ' ' + ly + ') rotate(' + rot + ') scale(' + sc.toFixed(2) + ')" fill="' + GREENS[lev] + '" stroke="' + (mine ? '#ff6a3d' : '#2b7024') + '" stroke-width="' + (mine ? 3 : 1) + '" vector-effect="non-scaling-stroke"/>' + f +
+        (mode === 'admin' ? '<text x="' + lx + '" y="' + (ly + 13) + '" class="nm">' + esc(r.name) + '</text>' : mine ? '<text x="' + lx + '" y="' + (ly + 14) + '" class="nm me">إنت</text>' : '') + '</g>';
+    });
+  });
+  return '<svg class="tree" viewBox="-20 -30 400 330" role="img" aria-label="شجرة الدفعة: ' + wA() + ' الجذع، وكل ' + C().ta + ' فرع، وكل ' + C().rep + ' ورقة">' +
+    '<ellipse cx="180" cy="292" rx="170" ry="9" class="gr"/>' + br + '<path d="M156 294C164 260 168 220 168 184L192 184C192 220 196 260 204 294Z" fill="#7a5232"/>' +
+    '<text x="180" y="272" class="tk">' + esc(wA()) + '</text>' + lv + '</svg>';
+}
+function strip() { const n = Math.round((L.parse(C().exam) - L.parse(TODAY())) / 864e5); if (!(n >= 0)) return ''; return '<div class="strip">فاضل <b>' + n + '</b> يوم على امتحان الـ ' + esc(C().mod) + (C().examSet ? '' : '<span> · تاريخ تجريبي</span>') + '</div>'; }
+
+let justIn = false;
+function vRep() {
+  const r = meRep();
+  if (!r) return '<div class="card"><h3>حسابك مش متفعل دلوقتي</h3><p class="mute">كلم ' + wA() + ' يعملولك كود جديد.</p><div class="row"><button class="btn" data-act="out">خروج</button></div></div>';
+  const p = mate(r), T = TODAY();
+  const today = S.sessions.filter(s => s.d === T && L.assigned(s, REPS()).some(x => x.id === r.id)).sort(L.byTime);
+  const left = today.filter(s => stOf(s) === 'missing' || (stOf(s) === 'wait' && !ents(s.id).some(e => e.r === r.id))).length;
+  let notes = '';
+  const pa = p && S.att[p.id + '_' + T];
+  if (pa && pa.v === false) notes += '<div class="note">' + esc(fn(p)) + ' ' + gx(p, 'قال إنه مش هيحضر', 'قالت إنها مش هتحضر') + ' النهارده، فالعملي عليك لوحدك. شكرا إنك ' + gx(r, 'مغطي', 'مغطية') + '.</div>';
+  if (justIn) { notes += '<div class="note" style="background:var(--okbg);color:var(--ok)">أهلا بيك في شجرة الدفعة. دي ورقتك، وهتكبر مع كل يوم بتسجل فيه.</div>'; justIn = false; }
+  const fl = r.flowers || 0, mine = S.att[r.id + '_' + TMR()];
+  return strip() + '<section class="treecard"><div class="hi">أهلا يا ' + esc(fn(r)) + '</div><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
+    treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p></section>' + notes +
+    '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2><p class="sm mute">' + dfull(T) + '</p>' +
+    (today.length ? today.map(s => taskCard(s, r)).join('') : '<div class="card mute">مفيش حاجة عليك النهارده.</div>') +
+    (openF && openF.k === 'lms' ? formHtml('lms') : '<div class="row"><button class="btn ghost" data-act="open" data-k="lms">شفت حاجة على الـ LMS؟ بلّغ عنها</button></div>') +
+    '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>';
+}
+
+// ---------- sign-in / setup ----------
+let si = { step: 'start' };
+function vSignin() {
+  if (S.owner === null) return vSetup();
+  const groups = Object.keys(S.login.g || {}).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (si.step === 'pick') return '<h1>إنت ' + C().rep + ' أنهي جروب؟</h1><p class="mute">اختار الجروب اللي ' + wA() + ' حطوك عليه.</p>' +
+    (groups.length ? '<div class="cells">' + groups.map(g => '<button class="btn" data-act="pickg" data-g="' + g + '">' + g + '</button>').join('') + '</div>' : '<div class="card mute">لسه مفيش ' + C().reps + ' ليهم أكواد. ' + wA() + ' بيعملوها من شاشة ' + wRs() + '.</div>') +
+    '<div class="row"><button class="btn ghost" data-act="back">رجوع</button></div>';
+  if (si.step === 'code' || si.step === 'admin') {
+    const ad = si.step === 'admin';
+    return '<div class="card" style="text-align:center"><div class="av" style="margin:auto;color:#fff">' + (ad ? 'أ' : esc(si.g)) + '</div><h1 style="margin-top:12px">' + (ad ? 'دخول ' + wA() : 'جروب ' + esc(si.g)) + '</h1>' +
+      (ad ? '<label class="f" style="text-align:start">اسم الدخول<input type="text" id="userIn" autocomplete="username" autocapitalize="none" dir="ltr" spellcheck="false"></label>' : '') +
+      '<p class="mute">' + (ad ? 'والكود اللي من 6 أرقام.' : 'اكتب الكود اللي ' + wA() + ' بعتوهولك. هتكتبه مرة واحدة، والموبايل هيفتكرك بعد كده.') + '</p>' +
+      '<input class="code" type="password" inputmode="numeric" maxlength="' + (ad ? 6 : 4) + '" autocomplete="current-password" aria-label="الكود" id="codeIn"><p class="sm" id="codeMsg" style="color:var(--bad)"></p>' +
+      '<div class="row"><button class="btn pri" data-act="' + (ad ? 'adminIn' : 'code') + '">ادخل</button><button class="btn ghost" data-act="back">رجوع</button></div></div>';
+  }
+  return '<h1>كل تغيير يوصل للدفعة كلها</h1><p class="mute">لما محاضرة تتأجل، أو جزء يتشال، أو حاجة تنزل على الـ LMS، ' + C().rep + ' واحد يسجلها في ثانية، وزميله يأكد، والدفعة كلها تعرف.</p>' +
+    '<div class="steps"><div><b>1</b><span>ال' + C().rep + ' يسجل: "مفيش جديد" بضغطة، أو التغيير في سطر</span></div><div><b>2</b><span>زميله يأكد بضغطة، ولو اختلفوا ' + wA() + ' يحسموا</span></div><div><b>3</b><span>الدفعة تشوفه في صفحة واحدة متثبتة في الجروب</span></div></div>' +
+    '<div class="row"><button class="btn pri" data-act="start">أنا ' + C().rep + '، ادخل</button><button class="btn" data-act="startAdmin">أنا من ' + wA() + '</button></div><div class="row"><a class="btn ghost" href="#batch">شوف صفحة الدفعة</a></div>' +
+    '<p class="sm mute" style="margin-top:18px">على الآيفون: افتح الموقع من Safari، دوس زرار المشاركة وبعدين "Add to Home Screen". على أندرويد: من قايمة Chrome اختار "Add to Home screen" أو "Install app". ادخل من الأيقونة بعد كده.</p>';
+}
+function vSetup() {
+  return '<h1>إعداد ' + esc(C().app) + ' لأول مرة</h1><p class="mute">الخطوة دي بتتعمل مرة واحدة. اللي يعملها بيبقى المالك، وهو بس اللي يفتح الصلاحيات للأدمنز التانيين.</p>' +
+    '<div class="card"><label class="f">اسمك اللي هيظهر<input type="text" id="sN" maxlength="30"></label>' +
+    '<label class="f">اسم دخول بالإنجليزي (حروف صغيرة وأرقام)<input type="text" id="sU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="med"></label>' +
+    '<label class="f">اختار كود من 6 أرقام<input type="password" id="sC" inputmode="numeric" maxlength="6" class="code"></label>' +
+    '<label class="f">اكتبه تاني<input type="password" id="sC2" inputmode="numeric" maxlength="6" class="code"></label>' +
+    '<p class="sm" id="sMsg" style="color:var(--bad)"></p><div class="row"><button class="btn pri" data-act="setup">ابدأ</button></div></div>' +
+    '<p class="sm mute">هيتعمل معاه جدول أول أسبوع في الـ CVS و10 ' + C().reps + ' بأسامي مؤقتة تغيرها بعد كده.</p>';
+}
+
+// ---------- admin ----------
+const seg = v => '<div class="seg"><a href="#admin"' + (v === 'admin' ? ' aria-current="page"' : '') + '>اللوحة</a>' + (can('reps') ? '<a href="#team"' + (v === 'team' ? ' aria-current="page"' : '') + '>' + wRs() + '</a>' : '') + (canSet() ? '<a href="#settings"' + (v === 'settings' ? ' aria-current="page"' : '') + '>الإعدادات</a>' : '') + '</div>';
+function vLocked(v) { return seg(v) + '<div class="card"><h3>الشاشة دي مقفولة عليك</h3><p class="mute">المالك بس اللي يقدر يفتحهالك من الإعدادات.</p></div>'; }
+let flash = null;
+function flashHtml() {
+  if (!flash) return '';
+  const msg = flash.g
+    ? 'أهلا يا ' + flash.name + '، ده دخولك على ' + C().app + ' كـ' + flash.word + ' لجروب ' + flash.g + ':\n' + link() + '\nاختار جروب ' + flash.g + ' واكتب الكود ' + flash.code + '\nضيف الموقع على الشاشة الرئيسية الأول، وبعدين ادخل منه.'
+    : 'أهلا يا ' + flash.name + '، ده دخولك على ' + C().app + ':\n' + link() + '\nدوس "أنا من ' + wA() + '"، اسم الدخول: ' + flash.user + '\nوالكود: ' + flash.code;
+  return '<div class="card" style="border-color:var(--acc)"><div class="th"><h3>الكود بتاع ' + esc(flash.name) + ': <span dir="ltr" style="letter-spacing:4px">' + esc(flash.code) + '</span></h3><button class="btn ghost" data-act="flashx" aria-label="قفل">×</button></div><textarea id="flashTxt" readonly style="min-height:120px;margin-top:8px">' + esc(msg) + '</textarea><div class="row"><button class="btn pri" data-act="copyflash">انسخ الرسالة</button></div><p class="sm mute">ابعتهاله على الواتساب. الكود ده للدخول بس، ولو ضاع اعمله كود جديد.</p></div>';
+}
+let sel = null, drag = null, justDragged = false, pop = null, delArm = null;
+function vTeam() {
+  const live = REPS(), free = L.ALLG.filter(g => !live.some(r => r.g === g));
+  return seg('team') + flashHtml() + '<h1>توزيع ' + wRs() + '</h1><p class="mute">اسحب أي ' + C().rep + ' على الجروب اللي هيغطيه، ولو فيه حد هيتبدلوا. أو دوس عليه وبعدين على الجروب.</p>' +
+    [1, 2, 3, 4, 5].map(t => {
+      const rs = live.filter(r => L.taOf(r.g) === t);
+      const cells = L.groupsOf(t).map(g => { const r = live.find(x => x.g === g); return '<div class="cell' + (r ? ' full' : '') + '" data-drop="' + g + '" data-act="drop"><span class="gl">' + g + '</span>' + (r ? '<span class="rp' + (sel === r.id ? ' sel' : '') + '" data-drag="' + r.id + '">' + esc(fn(r)) + '</span>' : '') + '</div>'; }).join('');
+      const warn = rs.length < 2 ? '<span class="chip flag">محتاج ' + C().rep + ' تاني</span>' : rs.length > 2 ? '<span class="chip wait">' + rs.length + ' ' + C().reps + '</span>' : '<span class="chip pub">متغطي</span>';
+      return '<section class="card"><div class="th"><h3>' + wT() + ' ' + t + (C().tan[t] ? ' · ' + esc(C().tan[t]) : '') + ' · مجموعات ' + t + ' و' + (t + 5) + '</h3>' + warn + '</div><div class="cells">' + cells + '</div></section>';
+    }).join('') +
+    '<p class="sm mute">الأحسن يبقى مع كل ' + C().ta + ' اتنين: واحد من ناحية الـ 1 وواحد من ناحية الـ 6، عشان يغطوا بعض.</p>' +
+    '<h2>تعديل ' + wRs() + '</h2><div class="card"><p class="sm mute">غيّر الاسم واكتب عليه، بدّل ' + C().rep + '/' + C().repF + '، اعمل كود دخول، أو شيله.</p><ul class="list">' +
+    live.slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => {
+      const cd = S.codes[r.id];
+      return '<li class="redit"><input type="text" data-in="rname" data-r="' + r.id + '" value="' + esc(r.name) + '" aria-label="اسم ' + esc(r.name) + '"><span class="meta">' + r.g + (cd ? ' · كود <span dir="ltr">' + esc(cd.code) + '</span>' : r.key ? '' : ' · مالوش كود') + '</span>' +
+        '<button class="btn" data-act="rsex" data-r="' + r.id + '">' + esc(wR(r)) + '</button><button class="btn' + (r.key ? '' : ' dk') + '" data-act="rcode" data-r="' + r.id + '">' + (r.key ? 'كود جديد' : 'اعمل كود') + '</button>' +
+        (cd ? '<button class="btn ghost" data-act="rshow" data-r="' + r.id + '">رسالته</button>' : '') +
+        '<button class="btn ghost" data-act="rdel" data-r="' + r.id + '"' + (delArm === r.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === r.id ? 'متأكد؟ شيل' : 'شيل') + '</button></li>';
+    }).join('') + '</ul>' +
+    '<h3 style="margin-top:14px">ضيف ' + C().rep + '</h3>' + (free.length ? '<div class="grid2"><label class="f">الاسم<input type="text" id="nN" maxlength="40"></label><label class="f">الجروب<select id="nG">' + free.map(g => '<option>' + g + '</option>').join('') + '</select></label><label class="f">النوع<select id="nF"><option value="0">' + esc(C().rep) + '</option><option value="1">' + esc(C().repF) + '</option></select></label></div><div class="row"><button class="btn dk" data-act="radd">ضيف واعمله كود</button></div>' : '<p class="sm mute">كل الجروبات عليها حد.</p>') + '</div>';
+}
+function vSettings() {
+  const own = isOwner(), fld = (k, l) => '<label class="f">' + l + '<input type="text" maxlength="24" data-in="cfg" data-k="' + k + '" value="' + esc(C()[k]) + '"></label>';
+  const others = S.admins.filter(a => !a.owner);
+  return seg('settings') + flashHtml() + '<h1>الإعدادات</h1>' +
+    (can('app') ? '<h2>اسم التطبيق</h2><div class="card"><label class="f">الاسم اللي الكل بيشوفه<input type="text" maxlength="30" data-in="cfg" data-k="app" value="' + esc(C().app) + '"></label><p class="sm mute">بيتغير جوه الموقع كله وفي ملخص الواتساب. اسم الأيقونة على الشاشة الرئيسية بيفضل طب.</p></div>' : '') +
+    (can('names') ? '<h2>الأسامي</h2><div class="card"><p class="sm mute">سمّي الأدوار زي ما الدفعة بتقولها، مثلا "ليدر" بدل "' + esc(C().rep) + '". الكلام في كل الشاشات بيتغير معاها.</p><div class="grid2">' +
+      fld('rep', 'اللي بيسجل (ولد)') + fld('repF', 'اللي بتسجل (بنت)') + fld('reps', 'الجمع') + fld('adm', 'الإدارة') + fld('ta', 'المسؤول عن العملي') + '</div>' +
+      '<h3 style="margin-top:14px">أسامي ' + wA() + '</h3><div class="grid2">' + S.admins.map(a => '<label class="f">' + (a.owner ? 'المالك' : '<span dir="ltr">' + esc(a.user) + '</span>') + '<input type="text" maxlength="24" data-in="aname" data-a="' + a.id + '" value="' + esc(a.name) + '"></label>').join('') + '</div>' +
+      '<h3 style="margin-top:14px">اسم كل ' + esc(C().ta) + '</h3><div class="grid2">' + [1, 2, 3, 4, 5].map(t => '<label class="f">' + wT() + ' ' + t + ' (مجموعات ' + t + ' و' + (t + 5) + ')<input type="text" maxlength="24" data-in="tan" data-t="' + t + '" value="' + esc(C().tan[t] || '') + '" placeholder="اختياري"></label>').join('') + '</div></div>' : '') +
+    (own ? '<h2>' + wA() + ' والصلاحيات</h2><div class="card"><p class="sm mute">إنت بس اللي تقدر تضيف أدمن أو تفتحله حاجة. أي حاجة تفتحهاله هيقدر يعملها، والباقي يفضل معاك لوحدك.</p>' +
+      (others.length ? others.map(a => {
+        const pm = a.perms || {}, cd = S.codes[a.id];
+        return '<div class="perm"><div class="th"><b>' + esc(a.name) + ' <span class="meta" dir="ltr">' + esc(a.user) + (cd ? ' · ' + esc(cd.code) : '') + '</span></b><span><button class="btn ghost" data-act="acode" data-a="' + a.id + '">كود جديد</button>' + (cd ? '<button class="btn ghost" data-act="ashow" data-a="' + a.id + '">رسالته</button>' : '') + '<button class="btn ghost" data-act="adel" data-a="' + a.id + '"' + (delArm === a.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === a.id ? 'متأكد؟ شيل' : 'شيل') + '</button></span></div>' +
+          [['reps', 'تعديل وتوزيع ' + wRs()], ['app', 'تغيير اسم التطبيق'], ['names', 'تغيير الأسامي']].map(([k, l]) => '<label class="sw"><input type="checkbox" data-in="perm" data-a="' + a.id + '" data-k="' + k + '"' + (pm[k] ? ' checked' : '') + '>' + l + '</label>').join('') + '</div>';
+      }).join('') : '<p class="mute">لسه مفيش أدمنز غيرك.</p>') +
+      '<h3 style="margin-top:14px">ضيف أدمن</h3><div class="grid2"><label class="f">الاسم<input type="text" id="aN" maxlength="30"></label><label class="f">اسم دخول بالإنجليزي<input type="text" id="aU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="nadine"></label></div><div class="row"><button class="btn dk" data-act="aadd">ضيف واعمله كود</button></div></div>' : '');
+}
+let thanks = true, ownFor = null;
+function summary(withThanks) {
+  const T = TODAY(), from = L.addD(T, -6);
+  const pubs = S.sessions.filter(s => s.d >= from && s.d <= T && stOf(s) === 'pub').sort(L.byTime);
+  const nones = S.sessions.filter(s => s.d >= from && s.d <= T && stOf(s) === 'none').length;
+  const ptxt = s => { const d = S.dec[s.id]; return d ? d.txt : ents(s.id).filter(e => e.k === 'change' || e.k === 'add').map(L.etext).join('. '); };
+  let o = 'تغييرات الأسبوع في موديول ' + C().mod + '\n', last = '';
+  pubs.forEach(s => { if (s.d !== last) { o += '\n' + dfull(s.d) + '\n'; last = s.d; } o += '• ' + L.title(s) + ' (' + L.forL(s) + '): ' + ptxt(s) + '\n'; });
+  const lp = S.lms.filter(l => l.st === 'pub' && l.d >= from);
+  if (lp.length) { o += '\nعلى الـ LMS\n'; lp.forEach(l => o += '• ' + l.subj + ' ' + l.lt + ': ' + l.t + '\n'); }
+  if (!pubs.length && !lp.length) o += '\nمفيش تغييرات اتنشرت الأسبوع ده لحد دلوقتي.\n';
+  if (nones) o += '\nباقي الحصص اللي اتسجلت مفيش فيها جديد (' + nones + ').\n';
+  if (withThanks) {
+    const cnt = {}; S.entries.filter(e => e.d >= from).forEach(e => cnt[e.r] = (cnt[e.r] || 0) + 1); S.lms.filter(l => l.d >= from).forEach(l => cnt[l.r] = (cnt[l.r] || 0) + 1);
+    const top = Object.keys(cnt).filter(id => S.reps.some(r => r.id === id)).sort((a, b) => cnt[b] - cnt[a]).slice(0, 5).map(id => fn(rep(id)));
+    if (top.length) o += '\nشكرا للي ساعدونا الأسبوع ده: ' + top.join('، ') + '.\n';
+  }
+  return o + '\nالتفاصيل كلها هنا: ' + link() + '#batch';
+}
+function vAdmin() {
+  const T = TODAY();
+  const flags = S.sessions.filter(s => stOf(s) === 'flag').sort(L.byTime);
+  const lmsNew = S.lms.filter(l => l.st === 'new');
+  const waits = S.sessions.filter(s => stOf(s) === 'wait' && s.d <= T).sort(L.byTime);
+  const from = L.addD(T, -6);
+  const pubN = S.sessions.filter(s => s.d >= from && stOf(s) === 'pub').length + S.lms.filter(l => l.st === 'pub' && l.d >= from).length;
+  const today = S.sessions.filter(s => s.d === T).sort(L.byTime);
+  const miss = today.filter(s => stOf(s) === 'missing').length;
+  const abs = Object.values(S.att).filter(a => a.d === TMR() && a.v === false).map(a => rep(a.r));
+  const flagHtml = flags.map(s => {
+    const es = ents(s.id).filter(e => e.k !== 'confirm');
+    return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip flag">اختلاف</span></div><div class="vs">' +
+      es.map(e => '<div><b>' + esc(fn(rep(e.r))) + '</b> <span class="meta">(' + esc(rep(e.r).g) + ')</span><p>' + esc(L.etext(e) || 'مفيش جديد') + '</p>' + attHtml(e.files) + '<button class="btn dk" style="width:100%" data-act="pick" data-s="' + s.id + '" data-e="' + e.id + '">اعتمد كلام ' + esc(fn(rep(e.r))) + '</button></div>').join('') + '</div>' +
+      (ownFor === s.id ? '<label class="f">اكتب الكلام الصح<textarea id="ownTxt" placeholder="بعد ما سألت ' + wT() + ' أو الدكتور"></textarea></label><div class="row"><button class="btn pri" data-act="ownsave" data-s="' + s.id + '">انشر</button><button class="btn ghost" data-act="owncancel">إلغاء</button></div>'
+        : '<div class="row"><button class="btn" data-act="own" data-s="' + s.id + '">أكتب الصح بنفسي</button><button class="btn" data-act="nochange" data-s="' + s.id + '">مفيش تغيير</button></div>') + '</article>';
+  }).join('');
+  const lmsLab = { new: 'جديد', contact: 'هنكلم الدكتور', pub: 'اتنشر للدفعة', seen: 'اتشاف' };
+  const lmsHtml = S.lms.slice().sort((a, b) => (a.st === 'new' ? 0 : 1) - (b.st === 'new' ? 0 : 1) || (b.d + b.tm).localeCompare(a.d + a.tm)).slice(0, 15).map(l => {
+    const r = rep(l.r);
+    return '<article class="card"><div class="th"><div><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">من ' + esc(fn(r)) + ' (' + esc(r.g) + ') · ' + rel(l.d) + ' ' + ft(l.tm) + '</div></div><span class="chip ' + (l.st === 'new' ? 'flag' : l.st === 'pub' ? 'pub' : l.st === 'contact' ? 'wait' : 'none') + '">' + lmsLab[l.st] + '</span></div><p>' + esc(l.t) + '</p>' + attHtml(l.files) +
+      (l.st === 'new' || l.st === 'contact' ? '<div class="row"><button class="btn dk" data-act="lms" data-id="' + l.id + '" data-v="pub">انشرها للدفعة</button>' + (l.st === 'new' ? '<button class="btn" data-act="lms" data-id="' + l.id + '" data-v="contact">هنكلم الدكتور</button>' : '') + '<button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">مش محتاجة حاجة</button></div>' : l.st === 'pub' ? '<div class="row"><button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">شيلها من صفحة الدفعة</button></div>' : '') + '</article>';
+  }).join('');
+  const upcoming = S.sessions.filter(s => s.d >= T).sort(L.byTime);
+  const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
+  return seg('admin') + '<h1>لوحة ' + wA() + '</h1><p class="mute">أهلا يا ' + esc((meAdm() || {}).name || '') + '. كل اللي محتاجه منك هنا، في دقيقة.</p>' +
+    '<div class="kpis"><div class="k1"><b>' + (flags.length + lmsNew.length) + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>' +
+    '<h2>شجرة الدفعة</h2><div class="treecard">' + strip() + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">معاد الامتحان<input type="date" data-in="exam" value="' + esc(C().exam) + '"></label></div></div>' +
+    '<h2>محتاج قرارك</h2>' + (flagHtml || '<div class="card mute">مفيش اختلافات دلوقتي.</div>') +
+    '<h2>من الـ LMS</h2>' + (lmsHtml || '<div class="card mute">مفيش حاجة من الـ LMS.</div>') +
+    '<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" readonly style="min-height:240px">' + esc(summary(thanks)) + '</textarea><label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>' +
+    (waits.length ? '<h2>مستني تأكيد زميل</h2>' + waits.map(s => { const e = ents(s.id)[0]; return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + ' · ' + esc(fn(rep(e.r))) + ': ' + esc(L.etext(e) || 'مفيش جديد') + '</div></div><span class="chip wait">واحد بس</span></div>' + (e.k === 'change' ? '<div class="row"><button class="btn" data-act="pubone" data-s="' + s.id + '">انشرها كده</button></div>' : '') + '</article>'; }).join('') : '') +
+    '<h2>تغطية النهارده</h2><div class="card">' + (today.length ? '<ul class="list">' + today.map(s => { const t = stOf(s); return '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + ft(s.t) + ' · ' + L.forL(s) + '</span></span><span class="chip ' + t + '">' + KIND_LAB[t] + '</span></li>'; }).join('') + '</ul>' : '<p class="mute">مفيش حصص في الجدول النهارده.</p>') + '</div>' +
+    (abs.length ? '<h2>غياب بكرة</h2><div class="card">' + abs.map(r => esc(r.name) + ' (' + esc(r.g) + ')').join('، ') + '.</div>' : '') +
+    '<h2>الجدول</h2><div class="card"><p class="sm mute">أي حصة هنا بتتوزع لوحدها على ' + wRs() + ' المسؤولين عنها.</p>' +
+    (upcoming.length ? '<ul class="list">' + upcoming.map(s => '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + rel(s.d) + ' · ' + ft(s.t) + ' · ' + L.forL(s) + ' · ' + esc(s.room) + '</span></span><button class="btn ghost" data-act="delS" data-s="' + s.id + '"' + (delArm === s.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === s.id ? 'متأكد؟' : 'شيل') + '</button></li>').join('') + '</ul>' : '<p class="mute">مفيش حصص جاية في الجدول.</p>') +
+    '<h3 style="margin-top:14px">ضيف حصة</h3><div class="grid2">' +
+    '<label class="f">المادة<select id="aS">' + L.SUBJ.slice(0, 6).map(x => '<option>' + x + '</option>').join('') + '</select></label>' +
+    '<label class="f">النوع<select id="aT"><option value="lec">محاضرة</option><option value="lab">عملي</option><option value="gd">GD</option></select></label>' +
+    '<label class="f">اليوم<input type="date" id="aD" value="' + TMR() + '"></label>' +
+    '<label class="f">الساعة<input type="time" id="aH" value="08:30"></label>' +
+    '<label class="f">لمين<select id="aW"><option>A</option><option>B</option><option>C</option>' + [1, 2, 3, 4, 5].map(t => '<option value="' + t + '">مجموعات ' + t + ' و' + (t + 5) + '</option>').join('') + '</select></label>' +
+    '<label class="f">المكان<input type="text" id="aR" placeholder="Buss.111"></label></div><div class="row"><button class="btn dk" data-act="addS">ضيف</button></div>' +
+    '<details style="margin-top:12px"><summary class="sm" style="cursor:pointer;font-weight:600">الصق جدول أسبوع كامل</summary><p class="sm mute">سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5)، المكان.</p><textarea id="bulk" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111"></textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>' +
+    '<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>';
+}
+
+// ---------- open batch page ----------
+const LS = { get: k => { try { return localStorage.getItem('tib-' + k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('tib-' + k, v); } catch (e) {} } };
+function vBatch() {
+  const g = LS.get('group') || '', only = LS.get('only') === '1';
+  let items = S.pubItems.filter(p => p.kind === 's').sort(L.byTime);
+  if (only && g) items = items.filter(s => L.hits(s, g));
+  const lp = S.pubItems.filter(p => p.kind === 'l').sort(L.byTime).reverse();
+  let last = '', list = '';
+  items.slice().reverse().forEach(s => {
+    if (s.d !== last) { list += '<h2>' + dfull(s.d) + '</h2>'; last = s.d; }
+    list += '<article class="card item' + (L.hits(s, g) ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(s.title) + '</h3><div class="meta">' + ft(s.t) + ' · ' + esc(s.forL) + '</div></div>' + (L.hits(s, g) ? '<span class="chip missing">يخصك</span>' : '') + '</div>' +
+      (s.byAdm ? '<p>' + esc(s.txt) + '</p>' + attHtml(s.files) : (s.items || []).map(e => '<p>' + (e.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + esc(e.t) + '</p>' + attHtml(e.files)).join('')) +
+      '<p class="sm mute">' + (s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p></article>';
+  });
+  return '<section class="bhero"><h1>اللي اتغير</h1><p class="mute">موديول ' + esc(C().mod) + '، آخر 4 أسابيع. مفتوحة للدفعة كلها من غير تسجيل.</p>' +
+    '<div class="grid2" style="margin-top:12px"><label class="f">جروبك<select data-in="group"><option value="">اختار</option>' + L.ALLG.map(x => '<option' + (g === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' +
+    '<label class="f" style="display:flex;gap:8px;align-items:end;padding-bottom:10px"><input type="checkbox" data-in="only" ' + (only ? 'checked' : '') + ' style="width:22px;height:22px">اللي يخصني بس</label></div></section>' + strip() +
+    (lp.length ? '<h2>على الـ LMS</h2>' + lp.map(l => '<article class="card"><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">' + rel(l.d) + '</div><p>' + esc(l.txt) + '</p>' + attHtml(l.files) + '</article>').join('') : '') +
+    (list || '<div class="card mute">مفيش تغييرات' + (only && g ? ' تخص ' + g : '') + ' لحد دلوقتي.</div>') +
+    '<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, ...x })), 'batch') + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
+}
+
+// ---------- routing and render ----------
+const app = () => document.getElementById('app');
+function route() { const h = location.hash.slice(1); if (['admin', 'batch', 'team', 'settings', 'rep'].includes(h)) return h; return isAdm() ? 'admin' : 'rep'; }
+let pending = false, raf = 0;
+function render(force) {
+  const a = document.activeElement;
+  if (!force && a && app().contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') { pending = true; return; }
+  pending = false;
+  const v = route();
+  document.getElementById('appName').textContent = C().app; document.title = C().app;
+  const nav = document.getElementById('nav');
+  const tabs = !S.me ? [['rep', 'الدخول'], ['batch', 'صفحة الدفعة']] : isAdm() ? [['admin', wA()], ['batch', 'صفحة الدفعة']] : [['rep', 'مهامي'], ['batch', 'صفحة الدفعة']];
+  const nv = v === 'team' || v === 'settings' ? 'admin' : v;
+  nav.innerHTML = tabs.map(([k, l]) => '<a href="#' + k + '"' + (k === nv || (k === 'rep' && nv === 'admin' && !isAdm()) ? ' aria-current="page"' : '') + '>' + esc(l) + '</a>').join('');
+  document.getElementById('who').innerHTML = S.me ? '<button class="demo" data-act="out" style="border:0;color:#fff;cursor:pointer">خروج</button>' : '';
+  let html;
+  if (v === 'batch') html = vBatch();
+  else if (S.owner === undefined || (S.user === undefined)) html = '<p class="mute">بيحمل…</p>';
+  else if (!S.user || S.me === null) html = S.user && S.me === null ? '<div class="card"><h3>الحساب ده مش متفعل</h3><p class="mute">كلم ' + wA() + ' يعملولك كود جديد.</p><div class="row"><button class="btn" data-act="out">خروج</button></div></div>' : vSignin();
+  else if (S.me === undefined || !S.loaded.reps || !S.loaded.admins) html = '<p class="mute">بيحمل…</p>';
+  else if (isAdm()) html = v === 'team' ? (can('reps') ? vTeam() : vLocked(v)) : v === 'settings' ? (canSet() ? vSettings() : vLocked(v)) : v === 'rep' ? vAdmin() : vAdmin();
+  else html = vRep();
+  app().innerHTML = html;
+  hydrate();
+  if (pop) { const el = app().querySelector('.leaf[data-r="' + pop + '"]'); if (el) el.classList.add('pop'); pop = null; }
+  const ci = document.getElementById('codeIn') || document.getElementById('userIn'); if (ci && !ci.value) ci.focus();
+}
+function later() { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render()); }
+let tt;
+function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3400); }
+
+// ---------- wiring ----------
+let unMember = null, unMe = null, recT = 0;
+function schedReconcile() { clearTimeout(recT); recT = setTimeout(() => { if (S.me && S.loaded.sessions && S.loaded.entries && S.loaded.dec && S.loaded.lms && S.loaded.reps) api.reconcile(S, TODAY()).catch(() => {}); }, 1500); }
+export function setup(theApi) {
+  api = theApi;
+  api.watchPublic(TODAY(), (k, v) => { if (k === 'err') { console.warn(v); return; } S[k] = v; later(); if (k === 'pubItems' || k === 'tree') schedReconcile(); });
+  api.onAuth(user => {
+    S.user = user; if (unMe) { unMe(); unMe = null; } if (unMember) { unMember(); unMember = null; }
+    S.me = user ? undefined : null; S.loaded = {}; S.codes = {};
+    if (user) unMe = api.watchMe(me => {
+      const same = S.me && me && S.me.role === me.role && S.me.id === me.id;
+      S.me = me; if (!same) { if (unMember) unMember(); unMember = null; S.loaded = {}; if (me) unMember = api.watchMember(me, TODAY(), (k, v) => { if (k === 'err') { console.warn(v); return; } S[k] = k === 'dec' ? Object.fromEntries(v.map(d => [d.id, d])) : k === 'att' ? Object.fromEntries(v.map(d => [d.id, d])) : v; S.loaded[k] = true; later(); schedReconcile(); }); }
+      later();
+    });
+    later();
+  });
+  wire();
+  render(true);
+}
+
+function wire() {
+  document.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 50));
+  document.addEventListener('click', async e => {
+    if (justDragged) return;
+    const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+    // Phones keep the keyboard's field focused when a button is tapped; let go of it so the screen can update.
+    const fa = document.activeElement; if (fa && fa !== b && app().contains(fa) && /^(INPUT|TEXTAREA|SELECT)$/.test(fa.tagName)) fa.blur();
+    const a = b.dataset.act, sid = b.dataset.s;
+    if (!['rdel', 'adel', 'delS'].includes(a)) delArm = null;
+    const r = meRep();
+    const log = (k, extra) => {
+      const g0 = L.growth(r, S.entries, S.lms);
+      const { done } = api.logEntry({ s: sid, r: r.id, k, tags: [], t: '', d: TODAY(), tm: nowT(), files: [], ...extra });
+      done.catch(x => toast(errMsg(x)));
+      return () => { if (L.growth(r, S.entries, S.lms) > g0) { pop = r.id; return '، وورقتك كبرت'; } return ''; };
+    };
+    switch (a) {
+      case 'start': si = { step: 'pick' }; break;
+      case 'startAdmin': si = { step: 'admin' }; break;
+      case 'back': si = { step: si.step === 'code' ? 'pick' : 'start' }; break;
+      case 'pickg': si = { step: 'code', g: b.dataset.g }; break;
+      case 'code': case 'adminIn': {
+        const v = document.getElementById('codeIn').value, msg = document.getElementById('codeMsg'), ad = a === 'adminIn';
+        if (!new RegExp('^\\d{' + (ad ? 6 : 4) + '}$').test(v)) { msg.textContent = 'الكود ' + (ad ? 6 : 4) + ' أرقام'; return; }
+        let key;
+        if (ad) { const u = document.getElementById('userIn').value.trim().toLowerCase(); key = (S.login.a || {})[u]; if (!key) { msg.textContent = 'اسم الدخول ده مش موجود'; return; } }
+        else { key = (S.login.g || {})[si.g]; if (!key) { msg.textContent = 'الجروب ده مالوش كود دلوقتي'; return; } }
+        b.disabled = true; b.textContent = 'بيدخل…';
+        try { await api.signInKey(key, v); justIn = !ad; si = { step: 'start' }; location.hash = ad ? '#admin' : '#rep'; }
+        catch (x) { msg.textContent = errMsg(x); b.disabled = false; b.textContent = 'ادخل'; }
+        return;
+      }
+      case 'setup': {
+        const n = document.getElementById('sN').value.trim(), u = document.getElementById('sU').value.trim().toLowerCase(), c1 = document.getElementById('sC').value, c2 = document.getElementById('sC2').value, msg = document.getElementById('sMsg');
+        if (!n) { msg.textContent = 'اكتب اسمك'; return; }
+        if (!/^[a-z0-9._]{2,20}$/.test(u)) { msg.textContent = 'اسم الدخول حروف إنجليزي صغيرة وأرقام بس'; return; }
+        if (!/^\d{6}$/.test(c1)) { msg.textContent = 'الكود 6 أرقام'; return; }
+        if (c1 !== c2) { msg.textContent = 'الكودين مش زي بعض'; return; }
+        b.disabled = true; b.textContent = 'بيجهز…';
+        try { await api.setupOwner({ name: n, user: u, code: c1 }); location.hash = '#admin'; toast('تمام، إنت المالك. احفظ اسم الدخول والكود'); }
+        catch (x) { msg.textContent = errMsg(x); b.disabled = false; b.textContent = 'ابدأ'; }
+        return;
+      }
+      case 'out': stopRec(false); openF = null; await api.out(); location.hash = '#rep'; return;
+      case 'none': { const g = log('none'); toast('شكرا يا ' + fn(r) + '، اتسجل إن مفيش جديد' + g()); break; }
+      case 'confirm': { const g = log('confirm'); toast('شكرا، كده اتأكدت' + g()); break; }
+      case 'open': openF = { s: sid || null, k: b.dataset.k }; pend = newPend(); break;
+      case 'cancel': stopRec(false); openF = null; pend = null; break;
+      case 'tag': { const v = b.dataset.v, i = pend.tags.indexOf(v); i < 0 ? pend.tags.push(v) : pend.tags.splice(i, 1); break; }
+      case 'lt': pend.lt = b.dataset.v; break;
+      case 'unfile': if (pend) pend.files.splice(+b.dataset.i, 1); break;
+      case 'unphoto': if (pend) pend.photo = null; break;
+      case 'rec': toggleRec(); return;
+      case 'submit': {
+        const k = b.dataset.k;
+        if ((pend.files.length || pend.photo) && !navigator.onLine) { toast('محتاج نت عشان ترفع الملفات'); return; }
+        busy = true; render(true);
+        let files = [];
+        try { files = await uploadPend(); } catch (x) { busy = false; render(true); toast(errMsg(x)); return; }
+        busy = false;
+        if (k === 'lms') {
+          const g0 = L.growth(r, S.entries, S.lms);
+          api.reportLms({ r: r.id, subj: pend.subj, lt: pend.lt, t: pend.text.trim(), files, d: TODAY(), tm: nowT() }).done.catch(x => toast(errMsg(x)));
+          toast('اتبعت ' + lA() + '. شكرا إنك واخد بالك' + (L.growth(r, S.entries, S.lms) > g0 ? '، وورقتك كبرت' : ''));
+        } else {
+          const g = log(k, { tags: pend.tags.slice(), t: pend.text.trim(), files });
+          toast((k === 'differ' ? 'اتبعت ' + lA() + ' يأكدوا قبل ما يتنشر' : 'شكرا يا ' + fn(r) + '، كده الدفعة كلها هتعرف') + g());
+        }
+        openF = null; pend = null; break;
+      }
+      case 'att': { const v = b.dataset.v === '1', p = mate(r); run(api.setAtt(r.id, TMR(), v)); toast(v ? 'تمام، شكرا' : 'تمام، ' + (p ? fn(p) + ' هيعرف' : wA() + ' هيعرفوا')); break; }
+      case 'pdf': showPdf(b.dataset.f, b.dataset.n); return;
+      case 'photo': if (b.src) showPhoto(b.src); return;
+      case 'ovclose': document.getElementById('ov').classList.remove('on'); return;
+      // admin board
+      case 'pick': { const en = S.entries.find(x => x.id === b.dataset.e); await run(api.decide(sid, en.k === 'none' ? { none: true, txt: '' } : { none: false, txt: L.etext(en), files: en.files || [] }), 'اتنشر للدفعة'); break; }
+      case 'own': ownFor = sid; break;
+      case 'owncancel': ownFor = null; break;
+      case 'ownsave': { const v = document.getElementById('ownTxt').value.trim(); if (!v) return; ownFor = null; await run(api.decide(sid, { none: false, txt: v }), 'اتنشر للدفعة'); break; }
+      case 'nochange': await run(api.decide(sid, { none: true, txt: '' }), 'اتسجل إن مفيش تغيير'); break;
+      case 'pubone': { const en = ents(sid)[0]; await run(api.decide(sid, { none: false, txt: L.etext(en), files: en.files || [] }), 'اتنشر للدفعة'); break; }
+      case 'lms': await run(api.setLms(b.dataset.id, b.dataset.v), { pub: 'اتنشرت في صفحة الدفعة', contact: 'اتعلمت: هنكلم الدكتور', seen: 'تمام' }[b.dataset.v]); break;
+      case 'thanks': thanks = b.checked; break;
+      case 'leaf': { const rid = b.dataset.r; pop = rid; if (isAdm()) { await run(api.flower(rid), 'وصلت وردة شكر لـ' + fn(rep(rid))); } else toast('دي ورقتك. بتكبر كل يوم بتسجل فيه'); break; }
+      case 'copy': case 'copyflash': {
+        const t = document.getElementById(a === 'copy' ? 'sum' : 'flashTxt');
+        const done = () => toast(a === 'copy' ? 'اتنسخ، الصقه في جروب الدفعة' : 'اتنسخت، ابعتها على الواتساب');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(done).catch(() => { t.select(); toast('اتعلم النص، انسخه من القايمة'); }); else { t.select(); toast('اتعلم النص، انسخه من القايمة'); }
+        return;
+      }
+      case 'flashx': flash = null; break;
+      case 'addS': {
+        const w = document.getElementById('aW').value, d = document.getElementById('aD').value || TMR(), h = document.getElementById('aH').value || '08:30';
+        const [hh, mm] = h.split(':').map(Number); const e2 = String(Math.min(23, hh + 2)).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+        const s = { d, t: h, e: e2, subj: document.getElementById('aS').value, type: document.getElementById('aT').value, room: document.getElementById('aR').value.trim() || 'لسه', ...(/\d/.test(w) ? { ta: +w } : { grp: w }) };
+        await run(api.addSession(s), 'اتضافت واتوزعت على ' + (L.assigned(s, REPS()).map(fn).join(' و') || 'محدش لسه'));
+        break;
+      }
+      case 'bulk': {
+        const { out, bad } = L.parseSchedule(document.getElementById('bulk').value);
+        if (bad.length) { toast('فيه ' + bad.length + ' سطر مش مفهوم، أولهم: ' + bad[0].slice(0, 40)); return; }
+        if (!out.length) { toast('الصق الجدول الأول'); return; }
+        await run(api.addSessions(out), 'اتضاف ' + out.length + ' حصة للجدول'); break;
+      }
+      case 'delS': if (delArm !== sid) { delArm = sid; break; } delArm = null; await run(api.delSession(sid), 'الحصة اتشالت من الجدول'); break;
+      // reps
+      case 'rsex': { const x = rep(b.dataset.r); await run(api.setSex(x.id, !x.f)); break; }
+      case 'rcode': { const x = rep(b.dataset.r); b.disabled = true; b.textContent = 'بيعمل…'; const code = await run(api.issueRepCode(x)); if (code) flash = { name: fn(x), code, g: x.g, word: wR(x) }; window.scrollTo({ top: 0 }); break; }
+      case 'rshow': { const x = rep(b.dataset.r), cd = S.codes[x.id]; if (cd) flash = { name: fn(x), code: cd.code, g: x.g, word: wR(x) }; window.scrollTo({ top: 0 }); break; }
+      case 'rdel': { const id = b.dataset.r; if (delArm !== id) { delArm = id; break; } delArm = null; const x = rep(id); await run(api.removeRep(x), 'اتشال ' + fn(x) + '، والجروب ' + x.g + ' بقى فاضي'); break; }
+      case 'radd': {
+        const n = document.getElementById('nN').value.trim(), g = document.getElementById('nG').value, f = +document.getElementById('nF').value;
+        if (!n) { toast('اكتب الاسم الأول'); return; }
+        b.disabled = true; b.textContent = 'بيضيف…';
+        const rid = await run(api.addRep({ name: n, g, f }));
+        if (rid) { const code = await run(api.issueRepCode({ id: rid, g, uid: null })); if (code) flash = { name: n.split(' ')[0], code, g, word: f ? C().repF : C().rep }; window.scrollTo({ top: 0 }); }
+        break;
+      }
+      case 'drop': {
+        const t = e.target.closest('[data-drag]'), g = b.dataset.drop;
+        if (t) { const id = t.dataset.drag; if (sel === id) sel = null; else if (sel) return moveRep(sel, g); else sel = id; }
+        else if (sel) return moveRep(sel, g);
+        break;
+      }
+      // admins
+      case 'aadd': {
+        const n = document.getElementById('aN').value.trim(), u = document.getElementById('aU').value.trim().toLowerCase();
+        if (!n) { toast('اكتب الاسم الأول'); return; }
+        if (!/^[a-z0-9._]{2,20}$/.test(u)) { toast('اسم الدخول حروف إنجليزي صغيرة وأرقام بس'); return; }
+        if ((S.login.a || {})[u]) { toast('اسم الدخول ده متاخد'); return; }
+        b.disabled = true; b.textContent = 'بيضيف…';
+        const code = await run(api.addAdmin({ name: n, user: u }));
+        if (code) flash = { name: n.split(' ')[0], code, user: u }; window.scrollTo({ top: 0 }); break;
+      }
+      case 'acode': { const x = S.admins.find(y => y.id === b.dataset.a); b.disabled = true; const code = await run(api.issueAdminCode(x)); if (code) flash = { name: fn(x), code, user: x.user }; window.scrollTo({ top: 0 }); break; }
+      case 'ashow': { const x = S.admins.find(y => y.id === b.dataset.a), cd = S.codes[x.id]; if (cd) flash = { name: fn(x), code: cd.code, user: x.user }; window.scrollTo({ top: 0 }); break; }
+      case 'adel': { const id = b.dataset.a; if (delArm !== id) { delArm = id; break; } delArm = null; const x = S.admins.find(y => y.id === id); await run(api.removeAdmin(x), 'اتشال ' + fn(x) + ' من ' + wA()); break; }
+      default: return;
+    }
+    render(true);
+  });
+  document.addEventListener('input', e => {
+    const k = e.target.dataset.in; if (!k) return;
+    if (k === 'text' && pend) { pend.text = e.target.value; const sb = document.querySelector('[data-act=submit]'); if (sb) sb.disabled = !formOk(openF.k); }
+    if (k === 'subj' && pend) pend.subj = e.target.value;
+  });
+  document.addEventListener('change', async e => {
+    const k = e.target.dataset.in; if (!k) return;
+    const val = e.target.value;
+    if (k === 'group') { LS.set('group', val); render(true); }
+    if (k === 'only') { LS.set('only', e.target.checked ? '1' : '0'); render(true); }
+    if (k === 'exam' && val) await run(api.setCfg({ exam: val, examSet: true }), 'اتظبط معاد الامتحان');
+    if (k === 'mod' && val.trim()) await run(api.setCfg({ mod: val.trim() }), 'اتحفظ');
+    if (k === 'photo' && pend && e.target.files[0]) { try { const bl = await shrink(e.target.files[0]); pend.photo = { blob: bl, k: 'photo', name: 'صورة.jpg', u: URL.createObjectURL(bl) }; render(true); } catch (x) { toast('مش قادر أقرا الصورة دي'); } }
+    if ((k === 'voice' || k === 'pdf') && pend && e.target.files[0]) {
+      const f = e.target.files[0];
+      if (k === 'pdf' && !/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast('ده مش ملف PDF'); return; }
+      if (f.size > 10e6) { toast('الملف كبير أوي، الحد 10 ميجا'); return; }
+      pend.files.push({ blob: f, k, name: f.name || (k === 'pdf' ? 'ملف.pdf' : 'صوت'), u: URL.createObjectURL(f) }); render(true); toast(k === 'pdf' ? 'الملف اتضاف' : 'الصوت اتضاف');
+    }
+    if (k === 'rname') { const x = rep(e.target.dataset.r), v = val.trim(); if (x && v && v !== x.name) await run(api.renameRep(x.id, v), 'اتغير الاسم لـ' + v); }
+    if (k === 'cfg') { const key = e.target.dataset.k; let v = val.trim(); if (key !== 'app') v = v.replace(/^ال(?=\S{2})/, ''); await run(api.setCfg({ [key]: v || L.DEFCFG[key] }), 'اتحفظ'); }
+    if (k === 'aname') { const v = val.trim(); if (v) await run(api.renameAdmin(e.target.dataset.a, v), 'اتحفظ'); }
+    if (k === 'tan') await run(api.setCfg({ ['tan.' + e.target.dataset.t]: val.trim() }), 'اتحفظ');
+    if (k === 'perm') { const x = S.admins.find(y => y.id === e.target.dataset.a); await run(api.setPerm(x.id, e.target.dataset.k, e.target.checked), e.target.checked ? 'اتفتحت لـ' + x.name : 'اتقفلت على ' + x.name); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.target.id === 'codeIn' || e.target.id === 'userIn')) { e.preventDefault(); const bt = document.querySelector('[data-act=code],[data-act=adminIn]'); if (bt) bt.click(); }
+    const ov = document.getElementById('ov'); if (e.key === 'Escape' && ov.classList.contains('on')) ov.classList.remove('on');
+    const l = e.target.closest && e.target.closest('.leaf[data-act]'); if (l && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); l.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  });
+  window.addEventListener('hashchange', () => { stopRec(false); openF = null; sel = null; delArm = null; flash = null; render(true); window.scrollTo({ top: 0 }); });
+  document.addEventListener('pointerdown', e => { const t = e.target.closest('[data-drag]'); if (!t) return; drag = { id: t.dataset.drag, x: e.clientX, y: e.clientY, el: t, ghost: null }; });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.ghost) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return; const g = drag.el.cloneNode(true); g.className = 'rp ghost'; document.body.appendChild(g); drag.ghost = g; drag.el.style.opacity = '.3'; }
+    drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+    document.querySelectorAll('.cell.over').forEach(c => c.classList.remove('over'));
+    const h = document.elementFromPoint(e.clientX, e.clientY); const c = h && h.closest('[data-drop]'); if (c) c.classList.add('over');
+  });
+  document.addEventListener('pointerup', e => {
+    if (!drag) return; const d = drag; drag = null; if (!d.ghost) return; d.ghost.remove(); justDragged = true; setTimeout(() => { justDragged = false; }, 60);
+    const h = document.elementFromPoint(e.clientX, e.clientY); const c = h && h.closest('[data-drop]'); if (c) moveRep(d.id, c.dataset.drop); else render(true);
+  });
+  document.addEventListener('pointercancel', () => { if (drag && drag.ghost) drag.ghost.remove(); drag = null; render(true); });
+}
+async function moveRep(id, g) {
+  if (!can('reps')) return;
+  const r = rep(id), o = REPS().find(x => x.g === g && x.id !== id); sel = null;
+  if (r.g === g) { render(true); return; }
+  const old = r.g;
+  await run(api.moveRep(r, g, o), fn(r) + ' ' + gx(r, 'بقى', 'بقت') + ' على ' + g + (o ? '، و' + fn(o) + ' ' + gx(o, 'اتنقل', 'اتنقلت') + ' لـ ' + old : ''));
+  render(true);
+}
+export { render };

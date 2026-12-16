@@ -1,0 +1,247 @@
+// Firebase layer: listeners and every write the screens make.
+import { initializeApp, deleteApp } from 'firebase/app';
+import { initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, connectAuthEmulator } from 'firebase/auth';
+import { doc, collection, onSnapshot, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, increment, Bytes, serverTimestamp, deleteField, documentId } from 'firebase/firestore';
+import * as L from './logic.js';
+
+const CH = 900000;
+
+export function makeApi(app, auth, db, opts = {}) {
+  const R = (...p) => doc(db, ...p);
+  const C = (...p) => collection(db, ...p);
+  const uid = () => auth.currentUser && auth.currentUser.uid;
+  const newId = (col, prefix = '') => prefix + doc(C(col)).id;
+
+  async function createAccount(key, code) {
+    const sec = initializeApp(app.options, 'sec-' + Date.now() + Math.random());
+    const sa = initializeAuth(sec, { persistence: inMemoryPersistence });
+    if (opts.authEmu) connectAuthEmulator(sa, opts.authEmu, { disableWarnings: true });
+    try {
+      const c = await createUserWithEmailAndPassword(sa, L.emailOf(key), L.pw(code, key));
+      return c.user.uid;
+    } finally {
+      await signOut(sa).catch(() => {});
+      await deleteApp(sec).catch(() => {});
+    }
+  }
+
+  // ---------- listeners ----------
+  // A listener the rules refuse stops for good. Right after sign-in or a role change the rules can lag
+  // a moment behind, so try again a few times before giving up.
+  function live(make, onFail) {
+    let un = null, stop = false, tries = 0, t = 0;
+    const start = () => { un = make(() => { tries = 0; }, e => { un = null; if (stop) return; if (tries++ < 6) t = setTimeout(start, 500 * 2 ** tries); else onFail && onFail(e); }); };
+    start();
+    return () => { stop = true; clearTimeout(t); if (un) un(); };
+  }
+  function watchPublic(today, cb) {
+    const since = L.addD(today, -28);
+    const un = [
+      onSnapshot(R('meta', 'cfg'), s => cb('cfg', s.exists() ? s.data() : null), e => cb('err', e)),
+      onSnapshot(R('meta', 'owner'), s => cb('owner', s.exists() ? s.data() : null), e => cb('err', e)),
+      onSnapshot(R('pub', 'login'), s => cb('login', s.exists() ? s.data() : { g: {}, a: {} }), e => cb('err', e)),
+      onSnapshot(R('pub', 'tree'), s => cb('tree', s.exists() ? s.data() : { L: [] }), e => cb('err', e)),
+      onSnapshot(query(C('pubItems'), where('d', '>=', since)), s => cb('pubItems', s.docs.map(d => ({ id: d.id, ...d.data() }))), e => cb('err', e)),
+    ];
+    return () => un.forEach(f => f());
+  }
+  function watchMe(cb) {
+    // Skip the copy the phone shows before the server has accepted it, so lists start only once the rules agree.
+    return onSnapshot(R('members', uid()), { includeMetadataChanges: true }, s => { if (!s.metadata.hasPendingWrites) cb(s.exists() ? s.data() : null); }, () => cb(null));
+  }
+  function watchMember(me, today, cb) {
+    const since = L.addD(today, -28);
+    const list = (name, q) => live((okd, bad) => onSnapshot(q, s => { okd(); cb(name, s.docs.map(d => ({ id: d.id, ...d.data() }))); }, bad), e => cb('err', e));
+    const un = [
+      list('reps', C('reps')),
+      list('admins', C('admins')),
+      list('sessions', query(C('sessions'), where('d', '>=', since))),
+      list('entries', query(C('entries'), where('d', '>=', since))),
+      list('lms', query(C('lms'), where('d', '>=', since))),
+      list('dec', C('dec')),
+      list('att', query(C('att'), where('d', '>=', L.addD(today, -1)))),
+    ];
+    // Rep codes for admins with the reps switch, admin codes for the owner only.
+    const cs = { rcodes: {}, acodes: {} };
+    const codes = col => live((okd, bad) => onSnapshot(C(col), s => { okd(); cs[col] = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); cb('codes', { ...cs.rcodes, ...cs.acodes }); }, bad));
+    if (me.role === 'owner') un.push(codes('rcodes'), codes('acodes'));
+    else if (me.role === 'admin') un.push(codes('rcodes'));
+    return () => un.forEach(f => f());
+  }
+
+  // ---------- sign-in ----------
+  const signInKey = (key, code) => signInWithEmailAndPassword(auth, L.emailOf(key), L.pw(code, key));
+  const out = () => signOut(auth);
+
+  async function setupOwner({ name, user, code }) {
+    const own = await getDoc(R('meta', 'owner'));
+    if (own.exists()) throw new Error('owner-exists');
+    const key = user + '-' + L.randKey(4);
+    const cred = await createUserWithEmailAndPassword(auth, L.emailOf(key), L.pw(code, key));
+    const me = cred.user.uid, aid = 'a_owner';
+    const b1 = writeBatch(db);
+    b1.set(R('meta', 'owner'), { uid: me, at: serverTimestamp() });
+    b1.set(R('members', me), { role: 'owner', id: aid });
+    b1.set(R('admins', aid), { name, user, uid: me, owner: true, perms: {} });
+    await b1.commit();
+    const b2 = writeBatch(db);
+    b2.set(R('meta', 'cfg'), { ...L.DEFCFG });
+    b2.set(R('pub', 'login'), { g: {}, a: { [user]: key } });
+    b2.set(R('pub', 'tree'), { L: [] });
+    b2.set(R('acodes', aid), { code, key });
+    L.SEED_GROUPS.forEach((g, i) => b2.set(R('reps', 'r_' + (i + 1)), { name: L.DEFCFG.rep + ' ' + (i + 1), g, f: 0, off: 0, flowers: 0, uid: null, key: null }));
+    L.seedSessions().forEach(s => { const { id, ...rest } = s; b2.set(R('sessions', id), rest); });
+    await b2.commit();
+  }
+
+  // ---------- rep actions ----------
+  const stamp = () => ({ at: serverTimestamp() });
+  function logEntry(e) { const id = newId('entries'); return { id, done: setDoc(R('entries', id), { ...e, by: uid(), ...stamp() }) }; }
+  function reportLms(l) { const id = newId('lms'); return { id, done: setDoc(R('lms', id), { ...l, st: 'new', by: uid(), ...stamp() }) }; }
+  const setAtt = (rid, d, v) => setDoc(R('att', rid + '_' + d), { r: rid, d, v });
+
+  async function uploadFile(blob, k, name, onProgress) {
+    const fid = newId('files');
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const n = Math.max(1, Math.ceil(buf.length / CH));
+    await setDoc(R('files', fid), { k, name, type: blob.type || '', size: buf.length, n, by: uid(), pub: false, at: serverTimestamp() });
+    for (let i = 0; i < n; i++) {
+      await setDoc(R('files', fid, 'c', String(i).padStart(3, '0')), { b: Bytes.fromUint8Array(buf.subarray(i * CH, (i + 1) * CH)) });
+      onProgress && onProgress((i + 1) / n);
+    }
+    return { id: fid, k, name };
+  }
+  async function getFileBlob(fid) {
+    const m = await getDoc(R('files', fid));
+    if (!m.exists()) return null;
+    const meta = m.data();
+    const cs = await getDocs(query(C('files', fid, 'c'), orderBy(documentId())));
+    const parts = cs.docs.map(d => d.data().b.toUint8Array());
+    return new Blob(parts, { type: meta.type || (meta.k === 'pdf' ? 'application/pdf' : '') });
+  }
+
+  // ---------- admin board ----------
+  const decide = (sid, v) => setDoc(R('dec', sid), { ...v, by: uid(), ...stamp() });
+  const undecide = sid => deleteDoc(R('dec', sid));
+  const setLms = (lid, st) => updateDoc(R('lms', lid), { st });
+  const addSession = s => setDoc(R('sessions', newId('sessions', 'n_')), s);
+  async function addSessions(list) { const b = writeBatch(db); list.forEach(s => b.set(R('sessions', newId('sessions', 'n_')), s)); await b.commit(); }
+  const delSession = sid => deleteDoc(R('sessions', sid));
+  const flower = rid => updateDoc(R('reps', rid), { flowers: increment(1) });
+  const setCfg = patch => updateDoc(R('meta', 'cfg'), patch);
+
+  // ---------- reps (needs the reps switch) ----------
+  async function addRep({ name, g, f }) {
+    const rid = newId('reps', 'r_');
+    await setDoc(R('reps', rid), { name, g, f: f ? 1 : 0, off: 0, flowers: 0, uid: null, key: null });
+    return rid;
+  }
+  const renameRep = (rid, name) => updateDoc(R('reps', rid), { name });
+  const setSex = (rid, f) => updateDoc(R('reps', rid), { f: f ? 1 : 0 });
+  async function issueRepCode(r) {
+    const code = L.randDigits(4), key = 'r' + L.randKey(7);
+    const nu = await createAccount(key, code);
+    const b = writeBatch(db);
+    b.update(R('reps', r.id), { uid: nu, key });
+    b.set(R('members', nu), { role: 'rep', id: r.id });
+    if (r.uid) b.delete(R('members', r.uid));
+    b.update(R('pub', 'login'), { ['g.' + r.g]: key });
+    b.set(R('rcodes', r.id), { code, key });
+    await b.commit();
+    return code;
+  }
+  async function removeRep(r) {
+    const b = writeBatch(db);
+    b.update(R('reps', r.id), { off: 1, uid: null, key: null });
+    if (r.uid) b.delete(R('members', r.uid));
+    if (r.key) b.update(R('pub', 'login'), { ['g.' + r.g]: deleteField() });
+    b.delete(R('rcodes', r.id));
+    await b.commit();
+  }
+  // Move a rep to a subgroup; whoever holds it swaps to the old one.
+  async function moveRep(r, g, other) {
+    const b = writeBatch(db), lg = {};
+    b.update(R('reps', r.id), { g });
+    lg['g.' + r.g] = other && other.key ? other.key : deleteField();
+    if (other) b.update(R('reps', other.id), { g: r.g });
+    lg['g.' + g] = r.key ? r.key : deleteField();
+    b.update(R('pub', 'login'), lg);
+    await b.commit();
+  }
+
+  // ---------- admins (owner only, names switch for renames) ----------
+  async function addAdmin({ name, user }) {
+    const aid = newId('admins', 'a_'), code = L.randDigits(6), key = user + '-' + L.randKey(4);
+    const nu = await createAccount(key, code);
+    const b = writeBatch(db);
+    b.set(R('admins', aid), { name, user, uid: nu, owner: false, perms: { reps: false, app: false, names: false } });
+    b.set(R('members', nu), { role: 'admin', id: aid });
+    b.update(R('pub', 'login'), { ['a.' + user]: key });
+    b.set(R('acodes', aid), { code, key });
+    await b.commit();
+    return code;
+  }
+  async function issueAdminCode(a) {
+    const code = L.randDigits(6), key = a.user + '-' + L.randKey(4);
+    const nu = await createAccount(key, code);
+    const b = writeBatch(db);
+    b.update(R('admins', a.id), { uid: nu });
+    b.set(R('members', nu), { role: a.owner ? 'owner' : 'admin', id: a.id });
+    if (a.uid && !a.owner) b.delete(R('members', a.uid));
+    b.update(R('pub', 'login'), { ['a.' + a.user]: key });
+    b.set(R('acodes', a.id), { code, key });
+    await b.commit();
+    return code;
+  }
+  async function removeAdmin(a) {
+    const b = writeBatch(db);
+    b.delete(R('admins', a.id));
+    if (a.uid) b.delete(R('members', a.uid));
+    b.update(R('pub', 'login'), { ['a.' + a.user]: deleteField() });
+    b.delete(R('acodes', a.id));
+    await b.commit();
+  }
+  const setPerm = (aid, k, v) => updateDoc(R('admins', aid), { ['perms.' + k]: v });
+  const renameAdmin = (aid, name) => updateDoc(R('admins', aid), { name });
+
+  // ---------- keep the open batch page in step ----------
+  const marked = new Set();
+  async function reconcile(S, today) {
+    const live = S.reps.filter(r => !r.off);
+    const have = Object.fromEntries(S.pubItems.map(p => [p.id, p]));
+    const want = {};
+    S.sessions.forEach(s => {
+      const es = S.entries.filter(e => e.s === s.id), dec = S.dec[s.id];
+      if (L.status(s, es, dec, today) === 'pub') want['s_' + s.id] = L.pubSession(s, es, dec);
+    });
+    S.lms.filter(l => l.st === 'pub').forEach(l => { want['l_' + l.id] = L.pubLms(l); });
+    const since = L.addD(today, -28);
+    const jobs = [];
+    for (const [id, p] of Object.entries(want)) {
+      if (!L.sameShown(p, have[id])) {
+        for (const f of L.pubFiles(p)) if (!marked.has(f.id)) { marked.add(f.id); jobs.push(updateDoc(R('files', f.id), { pub: true }).catch(() => marked.delete(f.id))); }
+        jobs.push(setDoc(R('pubItems', id), { ...p, at: serverTimestamp() }));
+      }
+    }
+    // Only take down what this client can judge: items for sessions and reports it has loaded.
+    const known = new Set(S.sessions.map(s => 's_' + s.id).concat(S.lms.map(l => 'l_' + l.id)));
+    for (const id of Object.keys(have)) if (!want[id] && known.has(id) && have[id].d >= since) jobs.push(deleteDoc(R('pubItems', id)));
+    // Session deleted by an admin: its item goes too.
+    if (S.me && S.me.role !== 'rep') for (const id of Object.keys(have)) if (id.startsWith('s_') && !known.has(id) && have[id].d >= since) jobs.push(deleteDoc(R('pubItems', id)));
+    const leaves = live.slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true }))
+      .map(r => [L.taOf(r.g), L.growth(r, S.entries, S.lms), Math.min(3, r.flowers || 0)]);
+    if (JSON.stringify(leaves) !== JSON.stringify((S.tree && S.tree.L || []).map(x => [x.t, x.l, x.f])))
+      jobs.push(setDoc(R('pub', 'tree'), { L: leaves.map(([t, l, f]) => ({ t, l, f })) }));
+    await Promise.allSettled(jobs);
+    return jobs.length;
+  }
+
+  return {
+    auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid,
+    watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
+    logEntry, reportLms, setAtt, uploadFile, getFileBlob,
+    decide, undecide, setLms, addSession, addSessions, delSession, flower, setCfg,
+    addRep, renameRep, setSex, issueRepCode, removeRep, moveRep,
+    addAdmin, issueAdminCode, removeAdmin, setPerm, renameAdmin, reconcile,
+  };
+}
