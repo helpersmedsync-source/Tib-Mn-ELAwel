@@ -1,0 +1,40 @@
+# Post a lecture or LMS note to the batch page in the owner's name. Run by hand only.
+name: Post to the batch page
+on:
+  workflow_dispatch:
+    inputs:
+      subj:
+        description: 'Subject, as in the app (ANA, Physiology, BIO, Pharma, Histology, Pathology, Micro, Para)'
+        required: true
+      lt:
+        description: 'Kind, as in the app (e.g. تسجيل محاضرة)'
+        required: true
+      text:
+        description: 'The note; \n starts a new line'
+        required: true
+      recl:
+        description: 'Recording link (optional)'
+        default: ''
+      link:
+        description: 'Lecture link (optional)'
+        default: ''
+permissions:
+  contents: read
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-audit --no-fund firebase-admin@12
+      - run: node scripts/post.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUBJ: ${{ github.event.inputs.subj }}
+          LT: ${{ github.event.inputs.lt }}
+          TEXT: ${{ github.event.inputs.text }}
+          RECL: ${{ github.event.inputs.recl }}
+          LINK: ${{ github.event.inputs.link }}

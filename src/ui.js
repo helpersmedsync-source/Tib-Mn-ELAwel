@@ -483,7 +483,7 @@ function vAdmin() {
   }).join('');
   const lmsLab = { new: 'جديد', contact: 'هنكلم الدكتور', pub: 'اتنشر للدفعة', seen: 'اتشاف' };
   const lmsHtml = S.lms.slice().sort((a, b) => (a.st === 'new' ? 0 : 1) - (b.st === 'new' ? 0 : 1) || (b.d + b.tm).localeCompare(a.d + a.tm)).slice(0, 15).map(l => {
-    const r = rep(l.r);
+    const ad = S.admins.find(a => a.id === l.r), r = ad ? { name: ad.name, g: wA().replace(/^ال/, '') } : rep(l.r);
     return '<article class="card"><div class="th"><div><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">من ' + esc(fn(r)) + ' (' + esc(r.g) + ') · ' + rel(l.d) + ' ' + ft(l.tm) + '</div></div><span class="chip ' + (l.st === 'new' ? 'flag' : l.st === 'pub' ? 'pub' : l.st === 'contact' ? 'wait' : 'none') + '">' + lmsLab[l.st] + '</span></div>' +
       (lmsEdit === l.id
         ? '<label class="f">الكلام<textarea id="leT">' + esc(l.t) + '</textarea></label><label class="f">لينك المحاضرة<input type="url" dir="ltr" id="leL" value="' + esc(l.link || '') + '"></label><label class="f">لينك التسجيل<input type="url" dir="ltr" id="leR" value="' + esc(l.recl || '') + '"></label><div class="row"><button class="btn pri" data-act="lmssave" data-id="' + l.id + '">احفظ</button><button class="btn ghost" data-act="lmscancel">إلغاء</button></div>'
