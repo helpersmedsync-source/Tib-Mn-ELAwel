@@ -15,7 +15,7 @@ const nowT = () => { const d = new Date(); return String(d.getHours()).padStart(
 const C = () => ({ ...L.DEFCFG, ...(S.cfg || {}), tan: { ...((S.cfg && S.cfg.tan) || {}) } });
 const gx = (r, m, f) => r && r.f ? f : m;
 const fn = r => (r && r.name ? r.name.split(' ')[0] : '؟');
-const wR = r => gx(r, C().rep, C().repF);
+const wR = () => C().rep;
 const wRs = () => 'ال' + C().reps;
 const wA = () => 'ال' + C().adm;
 const wT = () => 'ال' + C().ta;
@@ -187,6 +187,12 @@ function taskCard(s, r) {
 const LEAF = 'M0 0C9-8 11-22 0-34C-11-22-9-8 0 0Z';
 const GREENS = ['#cfe3a0', '#a9d16f', '#84bf4f', '#5ea63b', '#3f8c2f', '#2b7024'];
 function flower(x, y) { return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')">' + [0, 72, 144, 216, 288].map(a => '<circle r="3.4" cx="' + (4 * Math.cos(a * Math.PI / 180)).toFixed(1) + '" cy="' + (4 * Math.sin(a * Math.PI / 180)).toFixed(1) + '" fill="#ff8fb1"/>').join('') + '<circle r="2.3" fill="#ffd23f"/></g>'; }
+// Take back a thank-you flower given by mistake.
+function unflowerHtml() {
+  const got = REPS().filter(r => (r.flowers || 0) > 0);
+  if (!got.length) return '';
+  return '<details><summary class="sm">إديت وردة بالغلط؟ شيلها</summary><div class="row">' + got.map(r => '<button class="btn ghost" data-act="unflw" data-r="' + r.id + '">شيل وردة من ' + esc(fn(r)) + ' (' + r.flowers + ')</button>').join('') + '</div></details>';
+}
 function liveLeaves() { return REPS().slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => ({ id: r.id, name: fn(r), t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(3, r.flowers || 0) })); }
 function treeSvg(leaves, mode, me) {
   const E = [[50, 132], [104, 76], [180, 50], [256, 76], [310, 132]];
@@ -285,15 +291,15 @@ function vTeam() {
       return '<section class="card"><div class="th"><h3>' + wT() + ' ' + t + (C().tan[t] ? ' · ' + esc(C().tan[t]) : '') + ' · مجموعات ' + t + ' و' + (t + 5) + '</h3>' + warn + '</div><div class="cells">' + cells + '</div></section>';
     }).join('') +
     '<p class="sm mute">الأحسن يبقى مع كل ' + C().ta + ' اتنين: واحد من ناحية الـ 1 وواحد من ناحية الـ 6، عشان يغطوا بعض.</p>' +
-    '<h2>تعديل ' + wRs() + '</h2><div class="card"><p class="sm mute">غيّر الاسم واكتب عليه، بدّل ' + C().rep + '/' + C().repF + '، اعمل كود دخول، أو شيله.</p><ul class="list">' +
+    '<h2>تعديل ' + wRs() + '</h2><div class="card"><p class="sm mute">غيّر الاسم واكتب عليه، اعمل كود دخول، أو شيله.</p><ul class="list">' +
     live.slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => {
       const cd = S.codes[r.id];
       return '<li class="redit"><input type="text" data-in="rname" data-r="' + r.id + '" value="' + esc(r.name) + '" aria-label="اسم ' + esc(r.name) + '"><span class="meta">' + r.g + (cd ? ' · كود <span dir="ltr">' + esc(cd.code) + '</span>' : r.key ? '' : ' · مالوش كود') + '</span>' +
-        '<button class="btn" data-act="rsex" data-r="' + r.id + '">' + esc(wR(r)) + '</button><button class="btn' + (r.key ? '' : ' dk') + '" data-act="rcode" data-r="' + r.id + '">' + (r.key ? 'كود جديد' : 'اعمل كود') + '</button>' +
+        '<button class="btn' + (r.key ? '' : ' dk') + '" data-act="rcode" data-r="' + r.id + '">' + (r.key ? 'كود جديد' : 'اعمل كود') + '</button>' +
         (cd ? '<button class="btn ghost" data-act="rshow" data-r="' + r.id + '">رسالته</button>' : '') +
         '<button class="btn ghost" data-act="rdel" data-r="' + r.id + '"' + (delArm === r.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === r.id ? 'متأكد؟ شيل' : 'شيل') + '</button></li>';
     }).join('') + '</ul>' +
-    '<h3 style="margin-top:14px">ضيف ' + C().rep + '</h3>' + (free.length ? '<div class="grid2"><label class="f">الاسم<input type="text" id="nN" maxlength="40"></label><label class="f">الجروب<select id="nG">' + free.map(g => '<option>' + g + '</option>').join('') + '</select></label><label class="f">النوع<select id="nF"><option value="0">' + esc(C().rep) + '</option><option value="1">' + esc(C().repF) + '</option></select></label></div><div class="row"><button class="btn dk" data-act="radd">ضيف واعمله كود</button></div>' : '<p class="sm mute">كل الجروبات عليها حد.</p>') + '</div>';
+    '<h3 style="margin-top:14px">ضيف ' + C().rep + '</h3>' + (free.length ? '<div class="grid2"><label class="f">الاسم<input type="text" id="nN" maxlength="40"></label><label class="f">الجروب<select id="nG">' + free.map(g => '<option>' + g + '</option>').join('') + '</select></label></div><div class="row"><button class="btn dk" data-act="radd">ضيف واعمله كود</button></div>' : '<p class="sm mute">كل الجروبات عليها حد.</p>') + '</div>';
 }
 function vSettings() {
   const own = isOwner(), fld = (k, l) => '<label class="f">' + l + '<input type="text" maxlength="24" data-in="cfg" data-k="' + k + '" value="' + esc(C()[k]) + '"></label>';
@@ -301,7 +307,7 @@ function vSettings() {
   return seg('settings') + flashHtml() + '<h1>الإعدادات</h1>' +
     (can('app') ? '<h2>اسم التطبيق</h2><div class="card"><label class="f">الاسم اللي الكل بيشوفه<input type="text" maxlength="30" data-in="cfg" data-k="app" value="' + esc(C().app) + '"></label><p class="sm mute">بيتغير جوه الموقع كله وفي ملخص الواتساب. اسم الأيقونة على الشاشة الرئيسية بيفضل طب.</p></div>' : '') +
     (can('names') ? '<h2>الأسامي</h2><div class="card"><p class="sm mute">سمّي الأدوار زي ما الدفعة بتقولها، مثلا "ليدر" بدل "' + esc(C().rep) + '". الكلام في كل الشاشات بيتغير معاها.</p><div class="grid2">' +
-      fld('rep', 'اللي بيسجل (ولد)') + fld('repF', 'اللي بتسجل (بنت)') + fld('reps', 'الجمع') + fld('adm', 'الإدارة') + fld('ta', 'المسؤول عن العملي') + '</div>' +
+      fld('rep', 'اللي بيسجل') + fld('reps', 'الجمع') + fld('adm', 'الإدارة') + fld('ta', 'المسؤول عن العملي') + '</div>' +
       '<h3 style="margin-top:14px">أسامي ' + wA() + '</h3><div class="grid2">' + S.admins.map(a => '<label class="f">' + (a.owner ? 'المالك' : '<span dir="ltr">' + esc(a.user) + '</span>') + '<input type="text" maxlength="24" data-in="aname" data-a="' + a.id + '" value="' + esc(a.name) + '"></label>').join('') + '</div>' +
       '<h3 style="margin-top:14px">اسم كل ' + esc(C().ta) + '</h3><div class="grid2">' + [1, 2, 3, 4, 5].map(t => '<label class="f">' + wT() + ' ' + t + ' (مجموعات ' + t + ' و' + (t + 5) + ')<input type="text" maxlength="24" data-in="tan" data-t="' + t + '" value="' + esc(C().tan[t] || '') + '" placeholder="اختياري"></label>').join('') + '</div></div>' : '') +
     (own ? '<h2>' + wA() + ' والصلاحيات</h2><div class="card"><p class="sm mute">إنت بس اللي تقدر تضيف أدمن أو تفتحله حاجة. أي حاجة تفتحهاله هيقدر يعملها، والباقي يفضل معاك لوحدك.</p>' +
@@ -358,7 +364,7 @@ function vAdmin() {
   const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
   return seg('admin') + '<h1>لوحة ' + wA() + '</h1><p class="mute">أهلا يا ' + esc((meAdm() || {}).name || '') + '. كل اللي محتاجه منك هنا، في دقيقة.</p>' +
     '<div class="kpis"><div class="k1"><b>' + (flags.length + lmsNew.length) + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>' +
-    '<h2>شجرة الدفعة</h2><div class="treecard">' + strip() + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">معاد الامتحان<input type="date" data-in="exam" value="' + esc(C().exam) + '"></label></div></div>' +
+    '<h2>شجرة الدفعة</h2><div class="treecard">' + strip() + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '<div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">معاد الامتحان<input type="date" data-in="exam" value="' + esc(C().exam) + '"></label></div></div>' +
     '<h2>محتاج قرارك</h2>' + (flagHtml || '<div class="card mute">مفيش اختلافات دلوقتي.</div>') +
     '<h2>من الـ LMS</h2>' + (lmsHtml || '<div class="card mute">مفيش حاجة من الـ LMS.</div>') +
     '<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" readonly style="min-height:240px">' + esc(summary(thanks)) + '</textarea><label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>' +
@@ -557,16 +563,16 @@ function wire() {
       }
       case 'delS': if (delArm !== sid) { delArm = sid; break; } delArm = null; await run(api.delSession(sid), 'الحصة اتشالت من الجدول'); break;
       // reps
-      case 'rsex': { const x = rep(b.dataset.r); await run(api.setSex(x.id, !x.f)); break; }
+      case 'unflw': { const x = rep(b.dataset.r); if (!x || !(x.flowers > 0)) return; await run(api.unflower(x.id), 'اتشالت وردة من ' + fn(x)); break; }
       case 'rcode': { const x = rep(b.dataset.r); b.disabled = true; b.textContent = 'بيعمل…'; const code = await run(api.issueRepCode(x)); if (code) flash = { name: fn(x), code, g: x.g, word: wR(x) }; window.scrollTo({ top: 0 }); break; }
       case 'rshow': { const x = rep(b.dataset.r), cd = S.codes[x.id]; if (cd) flash = { name: fn(x), code: cd.code, g: x.g, word: wR(x) }; window.scrollTo({ top: 0 }); break; }
       case 'rdel': { const id = b.dataset.r; if (delArm !== id) { delArm = id; break; } delArm = null; const x = rep(id); await run(api.removeRep(x), 'اتشال ' + fn(x) + '، والجروب ' + x.g + ' بقى فاضي'); break; }
       case 'radd': {
-        const n = document.getElementById('nN').value.trim(), g = document.getElementById('nG').value, f = +document.getElementById('nF').value;
+        const n = document.getElementById('nN').value.trim(), g = document.getElementById('nG').value, f = 0;
         if (!n) { toast('اكتب الاسم الأول'); return; }
         b.disabled = true; b.textContent = 'بيضيف…';
         const rid = await run(api.addRep({ name: n, g, f }));
-        if (rid) { const code = await run(api.issueRepCode({ id: rid, g, uid: null })); if (code) flash = { name: n.split(' ')[0], code, g, word: f ? C().repF : C().rep }; window.scrollTo({ top: 0 }); }
+        if (rid) { const code = await run(api.issueRepCode({ id: rid, g, uid: null })); if (code) flash = { name: n.split(' ')[0], code, g, word: C().rep }; window.scrollTo({ top: 0 }); }
         break;
       }
       case 'drop': {

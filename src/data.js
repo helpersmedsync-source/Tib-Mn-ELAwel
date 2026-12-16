@@ -128,6 +128,7 @@ export function makeApi(app, auth, db, opts = {}) {
   async function addSessions(list) { const b = writeBatch(db); list.forEach(s => b.set(R('sessions', newId('sessions', 'n_')), s)); await b.commit(); }
   const delSession = sid => deleteDoc(R('sessions', sid));
   const flower = rid => updateDoc(R('reps', rid), { flowers: increment(1) });
+  const unflower = async rid => { const r = await getDoc(R('reps', rid)); if ((r.data().flowers || 0) > 0) await updateDoc(R('reps', rid), { flowers: increment(-1) }); };
   const setCfg = patch => updateDoc(R('meta', 'cfg'), patch);
 
   // ---------- reps (needs the reps switch) ----------
@@ -240,7 +241,7 @@ export function makeApi(app, auth, db, opts = {}) {
     auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid,
     watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
     logEntry, reportLms, setAtt, uploadFile, getFileBlob,
-    decide, undecide, setLms, addSession, addSessions, delSession, flower, setCfg,
+    decide, undecide, setLms, addSession, addSessions, delSession, flower, unflower, setCfg,
     addRep, renameRep, setSex, issueRepCode, removeRep, moveRep,
     addAdmin, issueAdminCode, removeAdmin, setPerm, renameAdmin, reconcile,
   };
