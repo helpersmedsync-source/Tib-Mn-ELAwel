@@ -4,5 +4,7 @@ window.TIB_CONFIG = {
   authDomain: "teb-mn-awl.firebaseapp.com",
   projectId: "teb-mn-awl",
   messagingSenderId: "409234522310",
-  appId: "1:409234522310:web:3fbf5c17ec3bc8b79057c7"
+  appId: "1:409234522310:web:3fbf5c17ec3bc8b79057c7",
+  // Web push key (public) for the 9 PM reminder.
+  vapidKey: "BEEq3XxeJWp24tFDXnBbuMqEKGjWHY5lTtx4-07eYC1wTqQo5RM7JJNw-v7e2yXegIZ1T4laNZNLGNiYbhyO6GE"
 };
