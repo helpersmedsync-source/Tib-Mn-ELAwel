@@ -33,6 +33,9 @@ ok(of('u2') && of('u2').body.includes('بكرة') && !of('u2').body.includes('ف
 m = plan({ ...base, entries: liveEntries([{ id: 'e1', s: 's1', r: 'r1', k: 'none' }, { id: 'e2', s: 's2', r: 'r1', k: 'none' }, { id: 'e3', s: 's2', r: 'r1', k: 'undo', of: 'e2' }]), att: {} });
 ok(of('u1') && of('u1').body.includes('ANA'), 'leader who took back a nothing-new is reminded about that session: ' + (of('u1') || {}).body);
 ok(liveEntries([{ id: 'e1', s: 's1', r: 'r1', k: 'none' }, { id: 'x', s: 's1', r: 'r2', k: 'undo', of: 'e1' }]).length === 1, "a leader cannot take back someone else's entry");
+{ const le = liveEntries([{ id: 'a', s: 's2', r: 'r1', k: 'change', t: 'old', d: today, tm: '10:00' }, { id: 'b', s: 's2', r: 'r2', k: 'confirm', d: today, tm: '10:05' }, { id: 'c', s: 's2', r: 'r1', k: 'undo', of: 'a', d: today, tm: '10:10' }, { id: 'd', s: 's2', r: 'r1', k: 'change', t: 'new', d: today, tm: '10:11' }]);
+  ok(le.map(e => e.id).join() === 'd', 'after an edit the partner has to confirm the new version');
+  m = plan({ ...base, entries: le, att: {} }); ok(of('u2') && of('u2').body.includes('ANA'), 'and the partner is reminded'); }
 // The 10 PM note for admins.
 const mem2 = { ...members, u8: { role: 'admin', id: 'a1' }, u7: { role: 'admin', id: 'a2' } };
 const push2 = { ...push, u8: { t: 't8' } };

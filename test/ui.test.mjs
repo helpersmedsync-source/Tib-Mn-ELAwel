@@ -82,6 +82,30 @@ if (pastBtn) { const n0 = ui._S.entries.length; pastBtn.dispatchEvent(new W.Mous
   if (ob) { ob.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, "rep logs on another group's session"); await sleep(300); ok2($('details[data-k=restwk]').open, 'the list stays open after the screen updates'); } else ok2(false, 'other sessions have buttons'); }
 ok2(!$('[data-act=att]'), 'no attend question when A1 has nothing tomorrow');
 if ($('[data-act=att]')) { click('[data-act=att]'); await sleep(800); }
+// Editing a change the leader wrote: take it back, the form comes back filled, send the new version.
+{ const ob = $('[data-act=open][data-k=change]');
+  if (!ob) ok2(false, 'a session offers "فيه تغيير"'); else {
+    const sidC = ob.dataset.s; click('[data-act=open][data-k=change][data-s="' + sidC + '"]'); await sleep(100);
+    const ta = () => W.document.querySelector('#app textarea[data-in=text]');
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new W.Event('input', { bubbles: true })); };
+    type(ta(), 'المحاضرة اتنقلت لقاعة 3'); await sleep(50); click('[data-act=submit][data-s="' + sidC + '"]');
+    await until(() => ui._S.entries.some(e => e.s === sidC && e.k === 'change' && e.t === 'المحاضرة اتنقلت لقاعة 3'), 'rep logs a change');
+    await until(() => $('[data-act=undonone][data-s="' + sidC + '"]') && $('[data-act=undonone][data-s="' + sidC + '"]').textContent.includes('عدّل'), 'rep sees "edit what you wrote"');
+    ok2(!!$('[data-act=open][data-k=add][data-s="' + sidC + '"]'), 'rep can also add to their own logged session');
+    click('[data-act=undonone][data-s="' + sidC + '"]'); await sleep(150);
+    ok2(ta() && ta().value === 'المحاضرة اتنقلت لقاعة 3', 'the form comes back with what they wrote');
+    type(ta(), 'المحاضرة اتنقلت لقاعة 4'); await sleep(50); click('[data-act=submit][data-s="' + sidC + '"]');
+    await until(() => { const m = ui._S.entries.filter(e => e.s === sidC && e.r === 'r_1'); return m.length === 1 && m[0].t === 'المحاضرة اتنقلت لقاعة 4'; }, 'only the edited version counts');
+  } }
+// A leader adds an online lecture with its link and notes.
+{ click('[data-act=open][data-k=lms]'); await sleep(100);
+  const set = (q, v) => { const el = W.document.querySelector(q); el.value = v; el.dispatchEvent(new W.Event('input', { bubbles: true })); };
+  click('[data-act=lt][data-v="تسجيل محاضرة"]'); await sleep(50);
+  set('#app textarea[data-in=text]', 'نوتس المحاضرة'); set('[data-in=recl]', 'https://example.com/rec'); set('[data-in=lnk]', 'javascript:alert(1)'); await sleep(50);
+  const l0 = ui._S.lms.length; click('[data-act=submit][data-k=lms]');
+  await until(() => ui._S.lms.length === l0 + 1, 'leader adds a recorded lecture');
+  const nl = ui._S.lms.find(l => l.t === 'نوتس المحاضرة');
+  ok2(nl && nl.recl === 'https://example.com/rec' && !nl.link && nl.lt === 'تسجيل محاضرة', 'the recording link is kept and a bad link is dropped'); }
 go('#batch'); await until(() => text().length > 50, 'rep sees batch page');
 go('#admin'); await sleep(400); ok2(!text().includes('القرارات') , 'rep is not shown the admin board');
 // Offline: the status says so, a save goes on the phone and goes up when the net is back.

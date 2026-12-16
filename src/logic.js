@@ -1,7 +1,7 @@
 // Pure helpers shared by the screens and the data layer.
 export const TY = { lec: 'محاضرة', lab: 'عملي', gd: 'GD' };
 export const TAGS = ['اتلغت', 'اتأجلت', 'اتقدمت', 'المكان اتغير', 'جزء اتشال', 'جزء اتضاف', 'هاتوا حاجة معاكم', 'فيه تسجيل', 'حاجة غريبة'];
-export const LMST = ['Quiz', 'Assignment', 'Announcement', 'Formative', 'ملف مختلف', 'حاجة تانية'];
+export const LMST = ['محاضرة أونلاين', 'تسجيل محاضرة', 'Quiz', 'Assignment', 'Announcement', 'Formative', 'ملف مختلف', 'حاجة تانية'];
 export const SUBJ = ['ANA', 'Physiology', 'BIO', 'Pharma', 'Histology', 'Pathology', 'Micro', 'Para', 'مادة تانية'];
 export const ALLG = ['A', 'B', 'C'].flatMap(x => Array.from({ length: 10 }, (_, i) => x + (i + 1)));
 export const DEFCFG = { app: 'طب', rep: 'مندوب', repF: 'مندوبة', reps: 'مناديب', adm: 'أدمنز', ta: 'معيد', tan: {}, mod: 'CVS' };
@@ -39,13 +39,19 @@ export const addD = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); 
 export const etext = e => e.t || (e.tags || []).join('، ');
 
 // One session's state, from the entries logged on it and any admin decision.
-// A leader can take back their own "nothing new" (or a confirm) tapped by mistake.
+// A leader can take back what they logged on a session (a "nothing new" tapped by mistake, or a change to edit).
 // That's saved as an 'undo' entry naming it; both drop out everywhere, so counts and reminders follow.
-export const UNDOABLE = ['none', 'confirm'];
+// A partner's confirm from before the take-back no longer counts either: it confirmed the old version.
+export const UNDOABLE = ['none', 'confirm', 'change', 'add', 'differ'];
+const when = e => (e.d || '') + ' ' + (e.tm || '');
 export function liveEntries(all) {
-  const gone = new Set(all.filter(e => e.k === 'undo' && e.of).map(e => e.r + '|' + e.of));
-  return all.filter(e => e.k !== 'undo' && !gone.has(e.r + '|' + e.id));
+  const undos = all.filter(e => e.k === 'undo' && e.of);
+  const gone = new Set(undos.map(e => e.r + '|' + e.of));
+  const stale = e => e.k === 'confirm' && undos.some(u => u.s === e.s && u.r !== e.r && when(e) <= when(u));
+  return all.filter(e => e.k !== 'undo' && !gone.has(e.r + '|' + e.id) && !stale(e));
 }
+// Only plain web links go on the page.
+export const safeUrl = u => (typeof u === 'string' && /^https?:\/\/[^\s<>"']+$/i.test(u.trim()) && u.length < 600) ? u.trim() : '';
 export function status(s, es, dec, today) {
   if (dec) return dec.none ? 'none' : 'pub';
   if (!es.length) return s.d > today ? 'later' : 'missing';
@@ -63,7 +69,7 @@ export function pubSession(s, es, dec) {
   return { ...base, byAdm: false, txt: '', items };
 }
 export function pubLms(l) {
-  return { kind: 'l', ref: l.id, d: l.d, t: l.tm || '', subj: l.subj, lt: l.lt, txt: l.t || '', files: l.files || [] };
+  return { kind: 'l', ref: l.id, d: l.d, t: l.tm || '', subj: l.subj, lt: l.lt, txt: l.t || '', files: l.files || [], link: safeUrl(l.link), recl: safeUrl(l.recl) };
 }
 export const pubFiles = p => (p.files || []).concat(...(p.items || []).map(i => i.files || []));
 // Compare two published docs on what the page shows.

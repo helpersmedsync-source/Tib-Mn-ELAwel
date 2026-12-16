@@ -114,6 +114,11 @@ await denied(rep1.addSession({ d: TODAY, t: '09:00' }), 'rep cannot add sessions
 await denied(rep1.renameRep(r1.id, 'x'), 'rep cannot rename');
 await denied(updateDoc(doc(rep1.db, 'members', rep1.uid()), { role: 'owner' }), 'rep cannot promote themself');
 await denied(setDoc(doc(rep1.db, 'entries', 'fake'), { s: 't1', r: r2.id, k: 'none', d: TODAY }), 'rep cannot log in another rep\'s name');
+await allowed(setDoc(doc(rep1.db, 'entries', 'undo1'), { s: 't1', r: r1.id, k: 'undo', of: 'x', d: TODAY, tm: '10:00' }), 'rep takes back their own entry');
+const lec = rep1.reportLms({ r: r1.id, subj: 'Pathology', lt: 'تسجيل محاضرة', t: 'المطلوب أول محاضرتين', recl: 'https://example.com/rec', link: '', files: [], d: TODAY, tm: '10:00' });
+await allowed(lec.done, 'rep adds a recorded lecture with its link');
+await denied(rep1.editLms(lec.id, { t: 'x' }), 'rep cannot edit it after sending');
+await allowed(own.editLms(lec.id, { t: 'المطلوب: rheumatic fever و endocarditis', recl: 'https://example.com/rec2' }), 'owner edits what the leader added');
 
 const blob = new Blob([new Uint8Array(2_000_000).map((_, i) => i % 251)], { type: 'audio/webm' });
 const fu = await rep1.uploadFile(blob, 'voice', 'تسجيل', null);
