@@ -14,6 +14,8 @@ service cloud.firestore {
     function isRep() { return isMember() && me().role == 'rep'; }
     function perms() { return get(/databases/$(database)/documents/admins/$(me().id)).data.get('perms', {}); }
     function can(k) { return isOwner() || (isAdmin() && perms().get(k, false) == true); }
+    // 'names' is the older switch that covered role words, admin names and TA names together.
+    function canN(k) { return can(k) || can('names'); }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function ownerDoc() { return /databases/$(database)/documents/meta/owner; }
 
@@ -29,8 +31,11 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isOwner();
       allow update: if isAdmin()
+        && changed().hasOnly(['app', 'mod', 'exam', 'examSet', 'rep', 'repF', 'reps', 'adm', 'ta', 'tan'])
         && (!changed().hasAny(['app']) || can('app'))
-        && (!changed().hasAny(['rep', 'repF', 'reps', 'adm', 'ta', 'tan']) || can('names'));
+        && (!changed().hasAny(['mod', 'exam', 'examSet']) || can('module'))
+        && (!changed().hasAny(['rep', 'repF', 'reps', 'adm', 'ta']) || canN('roles'))
+        && (!changed().hasAny(['tan']) || canN('tan'));
       allow delete: if false;
     }
 
@@ -66,7 +71,7 @@ service cloud.firestore {
                     || (signed() && request.resource.data.owner == true
                         && request.resource.data.uid == request.auth.uid
                         && getAfter(ownerDoc()).data.uid == request.auth.uid);
-      allow update: if isOwner() || (can('names') && changed().hasOnly(['name']));
+      allow update: if isOwner() || (canN('anames') && changed().hasOnly(['name']));
       allow delete: if isOwner();
     }
 

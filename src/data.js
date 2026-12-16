@@ -215,7 +215,12 @@ export function makeApi(app, auth, db, opts = {}) {
     b.delete(R('acodes', a.id));
     await b.commit();
   }
-  const setPerm = (aid, k, v) => updateDoc(R('admins', aid), { ['perms.' + k]: v });
+  // An admin who still has the older 'names' switch gets it split into its three parts first.
+  const setPerm = (a, k, v) => {
+    const pm = a.perms || {};
+    const patch = pm.names ? { 'perms.names': deleteField(), 'perms.roles': true, 'perms.anames': true, 'perms.tan': true } : {};
+    return updateDoc(R('admins', a.id), { ...patch, ['perms.' + k]: v });
+  };
   const renameAdmin = (aid, name) => updateDoc(R('admins', aid), { name });
 
   // ---------- keep the open batch page in step ----------

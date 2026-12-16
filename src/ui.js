@@ -28,7 +28,10 @@ const isOwner = () => !!S.me && S.me.role === 'owner';
 const meAdm = () => isAdm() ? S.admins.find(a => a.id === S.me.id) : null;
 const meRep = () => S.me && S.me.role === 'rep' ? S.reps.find(r => r.id === S.me.id && !r.off) : null;
 const can = k => { if (isOwner()) return true; const a = meAdm(); return !!(a && a.perms && a.perms[k]); };
-const canSet = () => can('app') || can('names') || isOwner();
+// Settings switches the owner can give each admin. 'names' is the older switch that covered all three kinds of names.
+const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta]];
+const canN = k => can(k) || can('names');
+const canSet = () => isOwner() || ['app', 'module'].some(can) || ['roles', 'anames', 'tan'].some(canN);
 const ents = id => S.entries.filter(e => e.s === id).sort(L.byTime);
 const stOf = s => L.status(s, ents(s.id), S.dec[s.id], TODAY());
 const KIND_LAB = { missing: 'ناقص', wait: 'مستني تأكيد', flag: 'اختلاف', pub: 'اتنشر', none: 'مفيش جديد', later: 'جاية' };
@@ -337,15 +340,18 @@ function vSettings() {
   const others = S.admins.filter(a => !a.owner);
   return seg('settings') + flashHtml() + '<h1>الإعدادات</h1>' +
     (can('app') ? '<h2>اسم التطبيق</h2><div class="card"><label class="f">الاسم اللي الكل بيشوفه<input type="text" maxlength="30" data-in="cfg" data-k="app" value="' + esc(C().app) + '"></label><p class="sm mute">بيتغير جوه الموقع كله وفي ملخص الواتساب. اسم الأيقونة على الشاشة الرئيسية بيفضل طب.</p></div>' : '') +
-    (can('names') ? '<h2>الأسامي</h2><div class="card"><p class="sm mute">سمّي الأدوار زي ما الدفعة بتقولها، مثلا "ليدر" بدل "' + esc(C().rep) + '". الكلام في كل الشاشات بيتغير معاها.</p><div class="grid2">' +
-      fld('rep', 'اللي بيسجل') + fld('reps', 'الجمع') + fld('adm', 'الإدارة') + fld('ta', 'المسؤول عن العملي') + '</div>' +
-      '<h3 style="margin-top:14px">أسامي ' + wA() + '</h3><div class="grid2">' + S.admins.map(a => '<label class="f">' + (a.owner ? 'المالك' : '<span dir="ltr">' + esc(a.user) + '</span>') + '<input type="text" maxlength="24" data-in="aname" data-a="' + a.id + '" value="' + esc(a.name) + '"></label>').join('') + '</div>' +
-      '<h3 style="margin-top:14px">اسم كل ' + esc(C().ta) + '</h3><div class="grid2">' + [1, 2, 3, 4, 5].map(t => '<label class="f">' + wT() + ' ' + t + ' (مجموعات ' + t + ' و' + (t + 5) + ')<input type="text" maxlength="24" data-in="tan" data-t="' + t + '" value="' + esc(C().tan[t] || '') + '" placeholder="اختياري"></label>').join('') + '</div></div>' : '') +
+    (can('module') ? '<h2>الموديول والامتحان</h2><div class="card"><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">معاد الامتحان<input type="date" data-in="exam" value="' + esc(C().exam) + '"></label></div><p class="sm mute">اسم الموديول بيظهر في صفحة الدفعة والملخص، ومعاد الامتحان في العداد فوق الشجرة.</p></div>' : '') +
+    (canN('roles') || canN('anames') || canN('tan') ? '<h2>الأسامي</h2><div class="card">' : '') +
+    (canN('roles') ? '<p class="sm mute">سمّي الأدوار زي ما الدفعة بتقولها، مثلا "ليدر" بدل "' + esc(C().rep) + '". الكلام في كل الشاشات بيتغير معاها.</p><div class="grid2">' +
+      fld('rep', 'اللي بيسجل') + fld('reps', 'الجمع') + fld('adm', 'الإدارة') + fld('ta', 'المسؤول عن العملي') + '</div>' : '') +
+    (canN('anames') ? '<h3 style="margin-top:14px">أسامي ' + wA() + '</h3><div class="grid2">' + S.admins.map(a => '<label class="f">' + (a.owner ? 'المالك' : '<span dir="ltr">' + esc(a.user) + '</span>') + '<input type="text" maxlength="24" data-in="aname" data-a="' + a.id + '" value="' + esc(a.name) + '"></label>').join('') + '</div>' : '') +
+    (canN('tan') ? '<h3 style="margin-top:14px">اسم كل ' + esc(C().ta) + '</h3><div class="grid2">' + [1, 2, 3, 4, 5].map(t => '<label class="f">' + wT() + ' ' + t + ' (مجموعات ' + t + ' و' + (t + 5) + ')<input type="text" maxlength="24" data-in="tan" data-t="' + t + '" value="' + esc(C().tan[t] || '') + '" placeholder="اختياري"></label>').join('') + '</div>' : '') +
+    (canN('roles') || canN('anames') || canN('tan') ? '</div>' : '') +
     (own ? '<h2>' + wA() + ' والصلاحيات</h2><div class="card"><p class="sm mute">إنت بس اللي تقدر تضيف أدمن أو تفتحله حاجة. أي حاجة تفتحهاله هيقدر يعملها، والباقي يفضل معاك لوحدك.</p>' +
       (others.length ? others.map(a => {
         const pm = a.perms || {}, cd = S.codes[a.id];
         return '<div class="perm"><div class="th"><b>' + esc(a.name) + ' <span class="meta" dir="ltr">' + esc(a.user) + (cd ? ' · ' + esc(cd.code) : '') + '</span></b><span><button class="btn ghost" data-act="acode" data-a="' + a.id + '">كود جديد</button>' + (cd ? '<button class="btn ghost" data-act="ashow" data-a="' + a.id + '">رسالته</button>' : '') + '<button class="btn ghost" data-act="adel" data-a="' + a.id + '"' + (delArm === a.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === a.id ? 'متأكد؟ شيل' : 'شيل') + '</button></span></div>' +
-          [['reps', 'تعديل وتوزيع ' + wRs()], ['app', 'تغيير اسم التطبيق'], ['names', 'تغيير الأسامي']].map(([k, l]) => '<label class="sw"><input type="checkbox" data-in="perm" data-a="' + a.id + '" data-k="' + k + '"' + (pm[k] ? ' checked' : '') + '>' + l + '</label>').join('') + '</div>';
+          '<p class="sm mute" style="margin:6px 0 2px">يقدر يغيّر:</p>' + PERMS.map(([k, l]) => '<label class="sw"><input type="checkbox" data-in="perm" data-a="' + a.id + '" data-k="' + k + '"' + (pm[k] || (pm.names && ['roles', 'anames', 'tan'].includes(k)) ? ' checked' : '') + '>' + esc(l()) + '</label>').join('') + '</div>';
       }).join('') : '<p class="mute">لسه مفيش أدمنز غيرك.</p>') +
       '<h3 style="margin-top:14px">ضيف أدمن</h3><div class="grid2"><label class="f">الاسم<input type="text" id="aN" maxlength="30"></label><label class="f">اسم دخول بالإنجليزي<input type="text" id="aU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="nadine"></label></div><div class="row"><button class="btn dk" data-act="aadd">ضيف واعمله كود</button></div></div>' : '');
 }
@@ -395,7 +401,7 @@ function vAdmin() {
   const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
   return seg('admin') + '<h1>لوحة ' + wA() + '</h1><p class="mute">أهلا يا ' + esc((meAdm() || {}).name || '') + '. كل اللي محتاجه منك هنا، في دقيقة.</p>' +
     '<div class="kpis"><div class="k1"><b>' + (flags.length + lmsNew.length) + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>' +
-    '<h2>شجرة الدفعة</h2><div class="treecard">' + strip() + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '<div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">معاد الامتحان<input type="date" data-in="exam" value="' + esc(C().exam) + '"></label></div></div>' +
+    '<h2>شجرة الدفعة</h2><div class="treecard">' + strip() + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>' +
     '<h2>محتاج قرارك</h2>' + (flagHtml || '<div class="card mute">مفيش اختلافات دلوقتي.</div>') +
     '<h2>من الـ LMS</h2>' + (lmsHtml || '<div class="card mute">مفيش حاجة من الـ LMS.</div>') +
     '<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" readonly style="min-height:240px">' + esc(summary(thanks)) + '</textarea><label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>' +
@@ -658,7 +664,7 @@ function wire() {
     if (k === 'cfg') { const key = e.target.dataset.k; let v = val.trim(); if (key !== 'app') v = v.replace(/^ال(?=\S{2})/, ''); await run(api.setCfg({ [key]: v || L.DEFCFG[key] }), 'اتحفظ'); }
     if (k === 'aname') { const v = val.trim(); if (v) await run(api.renameAdmin(e.target.dataset.a, v), 'اتحفظ'); }
     if (k === 'tan') await run(api.setCfg({ ['tan.' + e.target.dataset.t]: val.trim() }), 'اتحفظ');
-    if (k === 'perm') { const x = S.admins.find(y => y.id === e.target.dataset.a); await run(api.setPerm(x.id, e.target.dataset.k, e.target.checked), e.target.checked ? 'اتفتحت لـ' + x.name : 'اتقفلت على ' + x.name); }
+    if (k === 'perm') { const x = S.admins.find(y => y.id === e.target.dataset.a); await run(api.setPerm(x, e.target.dataset.k, e.target.checked), e.target.checked ? 'اتفتحت لـ' + x.name : 'اتقفلت على ' + x.name); }
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.target.id === 'codeIn' || e.target.id === 'userIn')) { e.preventDefault(); const bt = document.querySelector('[data-act=code],[data-act=adminIn]'); if (bt) bt.click(); }

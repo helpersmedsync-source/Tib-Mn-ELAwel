@@ -14,7 +14,7 @@ header{background:var(--deep);color:#fff;padding:max(12px,env(safe-area-inset-to
 .bar,nav,main{max-width:640px;margin-inline:auto}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .brand{font-weight:700;font-size:22px;display:flex;align-items:center;gap:8px}
-.brand i{width:12px;height:12px;border-radius:50%;background:var(--acc)}
+.brand .logo{width:28px;height:28px;border-radius:7px;display:block}
 .demo{font-size:13px;background:#ffffff1f;padding:3px 10px;border-radius:99px}
 nav{display:flex;margin-top:8px}
 nav a{flex:1;text-align:center;color:#c9d1ee;text-decoration:none;padding:10px 4px 11px;font-weight:600;font-size:15px;border-bottom:3px solid transparent}
