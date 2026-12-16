@@ -91,9 +91,9 @@ function linksHtml(l) {
   const one = (u, t) => '<a class="btn ghost" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + t + '</a>';
   return '<div class="row">' + (a ? one(a, 'لينك المحاضرة') : '') + (b ? one(b, 'التسجيل') : '') + '</div>';
 }
-function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, window.innerHeight * 0.7) + 'px'; }
+function grow(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
 function hydrate() {
-  app().querySelectorAll('textarea:not([readonly])').forEach(t => { if (t.value) grow(t); });
+  app().querySelectorAll('textarea').forEach(t => { if (t.value) grow(t); });
   app().querySelectorAll('audio[data-f],img[data-f]').forEach(async el => {
     const u = await fileUrl(el.dataset.f);
     if (u) el.src = u; else { const n = document.createElement('span'); n.className = 'sm mute'; n.textContent = 'الملف ده مش متاح دلوقتي'; el.replaceWith(n); }
@@ -439,7 +439,7 @@ function vSettings() {
       }).join('') : '<p class="mute">لسه مفيش أدمنز غيرك.</p>') +
       '<h3 style="margin-top:14px">ضيف أدمن</h3><div class="grid2"><label class="f">الاسم<input type="text" id="aN" maxlength="30"></label><label class="f">اسم دخول بالإنجليزي<input type="text" id="aU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="nadine"></label></div><div class="row"><button class="btn dk" data-act="aadd">ضيف واعمله كود</button></div></div>' : '');
 }
-let lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
+let lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, ownDraft = '', sumEdit = null, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
 function summary(withThanks) {
   const T = TODAY(), from = L.addD(T, -6);
   const pubs = S.sessions.filter(s => s.d >= from && s.d <= T && stOf(s) === 'pub').sort(L.byTime);
@@ -480,7 +480,7 @@ function vAdmin() {
     const es = ents(s.id).filter(e => e.k !== 'confirm');
     return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip flag">اختلاف</span></div><div class="vs">' +
       es.map(e => '<div><b>' + esc(fn(rep(e.r))) + '</b> <span class="meta">(' + esc(rep(e.r).g) + ')</span><p>' + esc(L.etext(e) || 'مفيش جديد') + '</p>' + attHtml(e.files) + '<button class="btn dk" style="width:100%" data-act="pick" data-s="' + s.id + '" data-e="' + e.id + '">اعتمد كلام ' + esc(fn(rep(e.r))) + '</button></div>').join('') + '</div>' +
-      (ownFor === s.id ? '<label class="f">اكتب الكلام الصح<textarea id="ownTxt" placeholder="بعد ما سألت ' + wT() + ' أو الدكتور"></textarea></label><div class="row"><button class="btn pri" data-act="ownsave" data-s="' + s.id + '">انشر</button><button class="btn ghost" data-act="owncancel">إلغاء</button></div>'
+      (ownFor === s.id ? '<label class="f">اكتب الكلام الصح<textarea id="ownTxt" data-in="ownT" placeholder="بعد ما سألت ' + wT() + ' أو الدكتور">' + esc(ownDraft) + '</textarea></label><div class="row"><button class="btn pri" data-act="ownsave" data-s="' + s.id + '">انشر</button><button class="btn ghost" data-act="owncancel">إلغاء</button></div>'
         : '<div class="row"><button class="btn" data-act="own" data-s="' + s.id + '">أكتب الصح بنفسي</button><button class="btn" data-act="nochange" data-s="' + s.id + '">مفيش تغيير</button></div>') + '</article>';
   }).join('');
   const lmsLab = { new: 'جديد', contact: 'هنكلم الدكتور', pub: 'اتنشر للدفعة', seen: 'اتشاف' };
@@ -500,7 +500,7 @@ function vAdmin() {
     '<h2>شجرة الدفعة</h2><div class="treecard">' + strip() + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>' +
     '<h2>محتاج قرارك</h2>' + (flagHtml || readyHtml ? flagHtml + readyHtml : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
     '<h2>محاضرات ومن الـ LMS</h2>' + (lmsHtml || '<div class="card mute">مفيش حاجة لسه.</div>') +
-    '<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" readonly style="min-height:240px">' + esc(summary(thanks)) + '</textarea><label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>' +
+    '<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" data-in="sum" style="min-height:240px">' + esc(sumEdit !== null ? sumEdit : summary(thanks)) + '</textarea>' + (sumEdit !== null ? '<p class="sm mute">انت معدّل في الملخص، وتعديلك بيفضل زي ما هو لحد ما ترجّعه. <button class="btn ghost" data-act="sumreset">رجّع الملخص التلقائي</button></p>' : '<p class="sm mute">تقدر تعدّل في الكلام قبل ما تنسخه.</p>') + '<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>' +
     (waits.length ? '<h2>مستني تأكيد زميل</h2>' + waits.map(s => { const e = ents(s.id)[0]; return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + ' · ' + esc(fn(rep(e.r))) + ': ' + esc(L.etext(e) || 'مفيش جديد') + '</div></div><span class="chip wait">واحد بس</span></div>' + (e.k === 'change' ? '<div class="row"><button class="btn" data-act="pubone" data-s="' + s.id + '">انشرها كده</button></div>' : '') + '</article>'; }).join('') : '') +
     '<h2>تغطية النهارده</h2><div class="card">' + (today.length ? '<ul class="list">' + today.map(s => { const t = stOf(s); return '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + ft(s.t) + ' · ' + L.forL(s) + '</span></span><span class="chip ' + t + '">' + KIND_LAB[t] + '</span></li>'; }).join('') + '</ul>' : '<p class="mute">مفيش حصص في الجدول النهارده.</p>') + '</div>' +
     (abs.length ? '<h2>غياب بكرة</h2><div class="card">' + abs.map(r => esc(r.name) + ' (' + esc(r.g) + ')').join('، ') + '.</div>' : '') +
@@ -698,7 +698,7 @@ function wire() {
       case 'ovclose': document.getElementById('ov').classList.remove('on'); return;
       // admin board
       case 'pick': { const en = S.entries.find(x => x.id === b.dataset.e); await run(api.decide(sid, en.k === 'none' ? { none: true, txt: '' } : { none: false, txt: L.etext(en), files: en.files || [] }), 'اتنشر للدفعة'); break; }
-      case 'own': ownFor = sid; break;
+      case 'own': ownFor = sid; ownDraft = ''; break;
       case 'msgopen': msgFor = { to: b.dataset.to, s: sid, mid: b.dataset.id || null, t: '' }; break;
       case 'msgcancel': msgFor = null; break;
       case 'msgchip': if (msgFor) msgFor.t = b.dataset.v; break;
@@ -725,11 +725,11 @@ function wire() {
         if ((link && !L.safeUrl(link)) || (recl && !L.safeUrl(recl))) { toast('اللينك لازم يبدأ بـ https://'); return; }
         lmsEdit = null; await run(api.editLms(id, { t, link: L.safeUrl(link), recl: L.safeUrl(recl) }), 'اتحفظ'); break;
       }
-      case 'ownsave': { const v = document.getElementById('ownTxt').value.trim(); if (!v) return; ownFor = null; await run(api.decide(sid, { none: false, txt: v }), 'اتنشر للدفعة'); break; }
+      case 'ownsave': { const v = ownDraft.trim(); if (!v) { toast('اكتب الكلام الأول'); return; } ownFor = null; ownDraft = ''; await run(api.decide(sid, { none: false, txt: v }), 'اتنشر للدفعة'); break; }
       case 'nochange': await run(api.decide(sid, { none: true, txt: '' }), 'اتسجل إن مفيش تغيير'); break;
       case 'pubone': { const en = ents(sid)[0]; await run(api.decide(sid, { none: false, txt: L.etext(en), files: en.files || [] }), 'اتنشر للدفعة'); break; }
       case 'lms': await run(api.setLms(b.dataset.id, b.dataset.v), { pub: 'اتنشرت في صفحة الدفعة', contact: 'اتعلمت: هنكلم الدكتور', seen: 'تمام' }[b.dataset.v]); break;
-      case 'thanks': thanks = b.checked; break;
+      case 'thanks': thanks = b.checked; if (sumEdit !== null) toast('رجّع الملخص التلقائي عشان سطر الشكر يتغير'); break;
       case 'leaf': { const rid = b.dataset.r; pop = rid; if (isAdm()) { await run(api.flower(rid), 'وصلت وردة شكر لـ' + fn(rep(rid))); } else toast('دي ورقتك. بتكبر كل يوم بتسجل فيه'); break; }
       case 'copy': case 'copyflash': {
         const t = document.getElementById(a === 'copy' ? 'sum' : 'flashTxt');
@@ -738,6 +738,7 @@ function wire() {
         return;
       }
       case 'flashx': flash = null; break;
+      case 'sumreset': sumEdit = null; break;
       case 'addS': {
         const w = document.getElementById('aW').value, d = document.getElementById('aD').value || TMR(), h = document.getElementById('aH').value || '08:30';
         const [hh, mm] = h.split(':').map(Number); const e2 = String(Math.min(23, hh + 2)).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
@@ -796,6 +797,9 @@ function wire() {
     if (k === 'subj' && pend) pend.subj = e.target.value;
     if (k === 'msgt' && msgFor) { msgFor.t = e.target.value; const sb = document.querySelector('[data-act=msgsend]'); if (sb) sb.disabled = !msgFor.t.trim(); }
     if (k === 'updn') updNote = e.target.value;
+    if (k === 'ownT') ownDraft = e.target.value;
+    if (k === 'sum') sumEdit = e.target.value;
+    if (k === 'bulktxt') bulkTxt = e.target.value;
     if (k === 'leT' || k === 'leL' || k === 'leR') lmsDraft[{ leT: 't', leL: 'link', leR: 'recl' }[k]] = e.target.value;
     if (e.target.tagName === 'TEXTAREA') grow(e.target);
     if ((k === 'lnk' || k === 'recl') && pend) { pend[k === 'lnk' ? 'link' : 'recl'] = e.target.value; const sb = document.querySelector('[data-act=submit]'); if (sb) sb.disabled = !formOk(openF.k); }

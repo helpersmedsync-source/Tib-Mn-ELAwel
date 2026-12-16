@@ -65,6 +65,17 @@ console.log('Owner edits a posted lecture note');
   await until(() => { const l = ui._S.lms.find(x => x.id === 'patho1'); return l && l.t.startsWith('سطر 1 بعد التعديل') && l.recl === 'https://example.com/rec'; }, 'the edit is saved');
 }
 
+console.log('Owner edits the week summary');
+{ await until(() => !!$('#sum'), 'the week summary is on the admin board');
+  const sm = () => $('#sum');
+  ok2(!sm().readOnly, 'the summary can be edited');
+  sm().value = 'ملخص معدّل بإيدي\nسطر تاني'; sm().dispatchEvent(new W.Event('input', { bubbles: true }));
+  sm().blur(); ui.render(); await sleep(100);
+  ok2(sm().value.startsWith('ملخص معدّل بإيدي'), 'the summary edit survives a screen update');
+  click('[data-act=sumreset]'); await sleep(100);
+  ok2(!sm().value.startsWith('ملخص معدّل بإيدي') && !$('[data-act=sumreset]'), 'reset brings back the automatic summary');
+}
+
 console.log('Add an admin and a rep code from the screens');
 go('#settings'); await sleep(300);
 const reps = (await import('firebase/firestore')).getDocs;
