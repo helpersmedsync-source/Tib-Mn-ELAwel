@@ -65,7 +65,11 @@ const acts = [...W.document.querySelectorAll('#app [data-act]')].map(b => b.data
 console.log('       rep buttons: ' + [...new Set(acts)].join(' '));
 const nb = $('[data-act=none]'); const before = ui._S.entries.length; click('[data-act=none]');
 await until(() => ui._S.entries.length === before + 1, 'rep taps "no change" and it is saved');
-click('[data-act=att]'); await sleep(800);
+ok2(text().includes('كل حصص الأسبوع'), 'rep sees every session this week');
+const pastBtn = [...W.document.querySelectorAll('details [data-act=none]')][0];
+if (pastBtn) { const n0 = ui._S.entries.length; pastBtn.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, 'rep logs on a past session'); } else ok2(false, 'past session has buttons');
+ok2(!$('[data-act=att]'), 'no attend question when A1 has nothing tomorrow');
+if ($('[data-act=att]')) { click('[data-act=att]'); await sleep(800); }
 go('#batch'); await until(() => text().length > 50, 'rep sees batch page');
 go('#admin'); await sleep(400); ok2(!text().includes('القرارات') , 'rep is not shown the admin board');
 function ok2(c, m) { if (c) console.log('  ok  ' + m); else { fails++; console.log('  FAIL ' + m); } }

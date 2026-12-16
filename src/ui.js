@@ -175,10 +175,11 @@ function taskCard(s, r) {
       act = ch ? '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، أكد</button><button class="btn" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">كلامي مختلف</button></div>'
         : '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، مفيش جديد</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">لأ، فيه تغيير</button></div>';
     } else if (mine) act = '<p class="done">إنت سجلت دي، شكرا' + (stt === 'wait' ? '. مستنيين حد من زمايلك يأكد' : '') + '</p>';
+    else if (stt === 'later') act = '<div class="row"><button class="btn ghost" data-act="open" data-k="change" data-s="' + s.id + '">فيه تغيير؟ سجله من دلوقتي</button></div>';
     else if (stt === 'flag') act = '<p class="sm mute">فيه كلامين مختلفين، و' + wA() + ' هيأكدوا قبل ما تتنشر.</p>';
     else if (stt === 'pub' || stt === 'none') act = '<p class="done">' + (stt === 'pub' ? 'اتنشرت للدفعة' : 'اتأكد إن مفيش جديد') + '</p><div class="row"><button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button></div>';
   }
-  return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + L.forL(s) + ' · ' + ft(s.t) + (s.e ? ' لـ ' + ft(s.e) : '') + ' · ' + esc(s.room) + '</div></div><span class="chip ' + stt + '">' + lab + '</span></div>' +
+  return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + (s.d !== TODAY() ? rel(s.d) + ' · ' : '') + L.forL(s) + ' · ' + ft(s.t) + (s.e ? ' لـ ' + ft(s.e) : '') + ' · ' + esc(s.room) + '</div></div><span class="chip ' + stt + '">' + lab + '</span></div>' +
     (others.length ? '<div class="meta" style="margin-top:6px">معاك فيها: ' + others.map(esc).join('، ') + '</div>' : '') +
     (es.length ? '<ol class="hist">' + es.map(entryHtml).join('') + '</ol>' : '') + act + form + '</article>';
 }
@@ -223,7 +224,12 @@ function vRep() {
   const r = meRep();
   if (!r) return '<div class="card"><h3>حسابك مش متفعل دلوقتي</h3><p class="mute">كلم ' + wA() + ' يعملولك كود جديد.</p><div class="row"><button class="btn" data-act="out">خروج</button></div></div>';
   const p = mate(r), T = TODAY();
-  const today = S.sessions.filter(s => s.d === T && L.assigned(s, REPS()).some(x => x.id === r.id)).sort(L.byTime);
+  const mineS = s => L.assigned(s, REPS()).some(x => x.id === r.id);
+  const today = S.sessions.filter(s => s.d === T && mineS(s)).sort(L.byTime);
+  // For now, while not every group has a leader: any leader can add a note on any session this week (Saturday to Friday).
+  const wk = L.addD(T, -((L.parse(T).getDay() + 1) % 7)), wkEnd = L.addD(wk, 6);
+  const past = S.sessions.filter(s => s.d >= wk && s.d <= wkEnd && !today.includes(s)).sort(L.byTime);
+  const busyTmr = S.sessions.some(s => s.d === TMR() && mineS(s));
   const left = today.filter(s => stOf(s) === 'missing' || (stOf(s) === 'wait' && !ents(s.id).some(e => e.r === r.id))).length;
   let notes = '';
   const pa = p && S.att[p.id + '_' + T];
@@ -234,8 +240,9 @@ function vRep() {
     treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p></section>' + notes +
     '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2><p class="sm mute">' + dfull(T) + '</p>' +
     (today.length ? today.map(s => taskCard(s, r)).join('') : '<div class="card mute">مفيش حاجة عليك النهارده.</div>') +
+    (past.length ? '<details' + (openF && past.some(s => s.id === openF.s) ? ' open' : '') + '><summary class="sm"><b>كل حصص الأسبوع (' + past.length + ')</b>: ضيف ملاحظة أو تغيير على أي حصة، حتى لو مش جروبك</summary>' + past.map(s => taskCard(s, r)).join('') + '</details>' : '') +
     (openF && openF.k === 'lms' ? formHtml('lms') : '<div class="row"><button class="btn ghost" data-act="open" data-k="lms">شفت حاجة على الـ LMS؟ بلّغ عنها</button></div>') +
-    '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>';
+    (!busyTmr ? '' : '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>');
 }
 
 // ---------- sign-in / setup ----------
