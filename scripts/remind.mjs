@@ -46,7 +46,18 @@ async function main() {
   const app = sa ? initializeApp({ credential: cert(JSON.parse(sa)) }) : initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-tib' });
   const db = getFirestore(app);
   const now = cairoNow();
-  const force = process.env.FORCE === '1';
+  const dry = process.env.DRY === '1';
+  const force = process.env.FORCE === '1' || dry;
+  const phones = await db.collection('push').get();
+  console.log('Connected to Firebase. Phones with the reminder on: ' + phones.size + '.');
+  if (process.env.TEST === '1') {
+    const fcm = getMessaging(app); let ok = 0;
+    for (const d of phones.docs) {
+      try { await fcm.send({ token: d.data().t, webpush: { headers: { Urgency: 'high', TTL: '600' }, data: { title: 'طب', body: 'تجربة: التذكير شغال على الموبايل ده.', url: SITE + '#rep', tag: 'tib-test' } } }); ok++; }
+      catch (e) { console.log('  could not send to one phone: ' + (e && e.code || '')); }
+    }
+    console.log('Test sent to ' + ok + ' of ' + phones.size + '.'); return;
+  }
   // Runs at 18:00 and 19:00 UTC so it lands at 9 PM in Cairo in summer and winter; sends once a day.
   if (!force && (now.hour < 21 || now.hour > 23)) { console.log('Cairo hour is ' + now.hour + ', not reminder time.'); return; }
   const mark = db.doc('meta/remind');
@@ -68,7 +79,7 @@ async function main() {
 
   const msgs = plan({ today, tomorrow, sessions, entries, dec, reps, members, push, att, cfg });
   console.log(today + ': ' + msgs.length + ' reminder(s).');
-  if (process.env.DRY === '1') { msgs.forEach(m => console.log('  ' + m.uid + ': ' + m.body)); return; }
+  if (dry) { msgs.forEach(m => console.log('  ' + m.uid + ': ' + m.body)); return; }
   const fcm = getMessaging(app);
   let sent = 0;
   for (const m of msgs) {
@@ -81,7 +92,7 @@ async function main() {
       if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') await db.doc('push/' + m.uid).delete();
     }
   }
-  if (!force) await mark.set({ d: today, n: sent, at: FieldValue.serverTimestamp() });
+  if (process.env.FORCE !== '1') await mark.set({ d: today, n: sent, at: FieldValue.serverTimestamp() });
   console.log('Sent ' + sent + '.');
 }
 

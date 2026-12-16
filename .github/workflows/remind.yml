@@ -9,6 +9,12 @@ on:
       force:
         description: 'Send now (1) instead of waiting for 9 PM'
         default: '0'
+      dry:
+        description: 'Check only (1): read everything and list who would get it, send nothing'
+        default: '0'
+      test:
+        description: 'Test (1): send a short test notification to every phone that turned the reminder on'
+        default: '0'
 permissions:
   contents: read
 jobs:
@@ -24,3 +30,5 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FORCE: ${{ github.event.inputs.force || '0' }}
+          DRY: ${{ github.event.inputs.dry || '0' }}
+          TEST: ${{ github.event.inputs.test || '0' }}
