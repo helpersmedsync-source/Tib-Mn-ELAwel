@@ -23,4 +23,9 @@ ok(!of('u1'), 'leader who logged everything gets nothing');
 ok(of('u2') && of('u2').body.includes('ANA'), 'partner still reminded when only one of the two logged');
 m = plan({ ...base, entries: [{ s: 's2', r: 'r1', k: 'none' }, { s: 's2', r: 'r2', k: 'none' }, { s: 's1', r: 'r1', k: 'none' }], att: { 'r2_2026-12-17': { v: true } } });
 ok(m.length === 0, 'nothing left and tomorrow answered: no notes at all');
+// Doing one of the two doesn't silence the other.
+m = plan({ ...base, entries: [], att: { 'r2_2026-12-17': { v: true } } });
+ok(of('u2') && of('u2').body.includes('ANA') && !of('u2').body.includes('بكرة'), 'answered tomorrow but today not logged: still reminded to log: ' + (of('u2') || {}).body);
+m = plan({ ...base, entries: [{ s: 's2', r: 'r1', k: 'none' }, { s: 's2', r: 'r2', k: 'none' }], att: {} });
+ok(of('u2') && of('u2').body.includes('بكرة') && !of('u2').body.includes('فاضلك'), 'logged today but tomorrow not answered: still asked about tomorrow: ' + (of('u2') || {}).body);
 console.log(fails ? 'FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
