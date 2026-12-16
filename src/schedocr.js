@@ -3,7 +3,7 @@
 import * as L from './logic.js';
 
 const DAYS = { sat: 6, sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5 };
-const SUBJ = { ana: 'ANA', anat: 'ANA', anatomy: 'ANA', phys: 'Physiology', physio: 'Physiology', physiology: 'Physiology', bio: 'BIO', biochem: 'BIO', biochemistry: 'BIO', b10: 'BIO', pharma: 'Pharma', pharmacology: 'Pharma', histo: 'Histology', histology: 'Histology', path: 'Pathology', patho: 'Pathology', pathology: 'Pathology' };
+const SUBJ = { ana: 'ANA', anat: 'ANA', anatomy: 'ANA', phys: 'Physiology', physio: 'Physiology', physiology: 'Physiology', bio: 'BIO', biochem: 'BIO', biochemistry: 'BIO', b10: 'BIO', pharma: 'Pharma', pharmacology: 'Pharma', histo: 'Histology', histology: 'Histology', path: 'Pathology', patho: 'Pathology', pathology: 'Pathology', micro: 'Micro', microbio: 'Micro', microbiology: 'Micro', mic: 'Micro', para: 'Para', parasit: 'Para', parasito: 'Para', parasitology: 'Para' };
 const TYPE = { lecture: 'lec', lec: 'lec', lab: 'lab', labs: 'lab', practical: 'lab', prac: 'lab', gd: 'gd' };
 const pad = n => String(n).padStart(2, '0');
 // Timetables write afternoon hours as 12.30, 2.30, 4.30: anything before 8 is PM.

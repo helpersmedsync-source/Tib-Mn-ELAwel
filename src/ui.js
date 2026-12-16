@@ -220,7 +220,7 @@ function flower(x, y) { return '<g transform="translate(' + x.toFixed(1) + ' ' +
 function unflowerHtml() {
   const got = REPS().filter(r => (r.flowers || 0) > 0);
   if (!got.length) return '';
-  return '<details><summary class="sm">إديت وردة بالغلط؟ شيلها</summary><div class="row">' + got.map(r => '<button class="btn ghost" data-act="unflw" data-r="' + r.id + '">شيل وردة من ' + esc(fn(r)) + ' (' + r.flowers + ')</button>').join('') + '</div></details>';
+  return '<details data-k="unflw"' + det('unflw') + '><summary class="sm">إديت وردة بالغلط؟ شيلها</summary><div class="row">' + got.map(r => '<button class="btn ghost" data-act="unflw" data-r="' + r.id + '">شيل وردة من ' + esc(fn(r)) + ' (' + r.flowers + ')</button>').join('') + '</div></details>';
 }
 function liveLeaves() { return REPS().slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => ({ id: r.id, name: fn(r), t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(3, r.flowers || 0) })); }
 function treeSvg(leaves, mode, me) {
@@ -247,6 +247,9 @@ function treeSvg(leaves, mode, me) {
 }
 function strip() { const n = Math.round((L.parse(C().exam) - L.parse(TODAY())) / 864e5); if (!(n >= 0)) return ''; return '<div class="strip">فاضل <b>' + n + '</b> يوم على امتحان الـ ' + esc(C().mod) + (C().examSet ? '' : '<span> · تاريخ تجريبي</span>') + '</div>'; }
 
+// Which lists are open or closed, so a screen update doesn't fold them back.
+const dOpen = {};
+const det = (k, def) => ((k in dOpen ? dOpen[k] : false) || def) ? ' open' : '';
 let justIn = false;
 function vRep() {
   const r = meRep();
@@ -254,9 +257,11 @@ function vRep() {
   const p = mate(r), T = TODAY();
   const mineS = s => L.assigned(s, REPS()).some(x => x.id === r.id);
   const today = S.sessions.filter(s => s.d === T && mineS(s)).sort(L.byTime);
-  // For now, while not every group has a leader: any leader can add a note on any session this week (Saturday to Friday).
+  // This week, Saturday to Friday: the leader's own sessions first, then the rest of the batch's (any leader can add a note on those too).
   const wk = L.addD(T, -((L.parse(T).getDay() + 1) % 7)), wkEnd = L.addD(wk, 6);
-  const past = S.sessions.filter(s => s.d >= wk && s.d <= wkEnd && !today.includes(s)).sort(L.byTime);
+  const inWk = S.sessions.filter(s => s.d >= wk && s.d <= wkEnd && s.d !== T).sort(L.byTime);
+  const myWk = inWk.filter(mineS), restWk = inWk.filter(s => !mineS(s));
+  const myLeft = myWk.filter(s => s.d < T && (stOf(s) === 'missing' || (stOf(s) === 'wait' && !ents(s.id).some(e => e.r === r.id)))).length;
   const busyTmr = S.sessions.some(s => s.d === TMR() && mineS(s));
   const left = today.filter(s => stOf(s) === 'missing' || (stOf(s) === 'wait' && !ents(s.id).some(e => e.r === r.id))).length;
   let notes = '';
@@ -268,7 +273,8 @@ function vRep() {
     treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p></section>' + notes +
     '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2><p class="sm mute">' + dfull(T) + '</p>' +
     (today.length ? today.map(s => taskCard(s, r)).join('') : '<div class="card mute">مفيش حاجة عليك النهارده.</div>') +
-    (past.length ? '<details' + (openF && past.some(s => s.id === openF.s) ? ' open' : '') + '><summary class="sm"><b>كل حصص الأسبوع (' + past.length + ')</b>: ضيف ملاحظة أو تغيير على أي حصة، حتى لو مش جروبك</summary>' + past.map(s => taskCard(s, r)).join('') + '</details>' : '') +
+    (myWk.length ? '<h2>باقي حصصك الأسبوع ده' + (myLeft ? ' <span class="chip missing">فاضل ' + myLeft + '</span>' : '') + '</h2><p class="sm mute">ضيف ملاحظة أو تغيير على أي حصة ليك، سواء فاتت أو جاية.</p><div id="mywk">' + myWk.map(s => taskCard(s, r)).join('') + '</div>' : '') +
+    (restWk.length ? '<details data-k="restwk"' + det('restwk', openF && restWk.some(s => s.id === openF.s)) + ' style="margin-top:14px"><summary><b>حصص باقي الدفعة الأسبوع ده (' + restWk.length + ')</b><span class="sm mute"> · لو عرفت تغيير في حصة مش بتاعتك، سجله هنا</span></summary>' + restWk.map(s => taskCard(s, r)).join('') + '</details>' : '') +
     (openF && openF.k === 'lms' ? formHtml('lms') : '<div class="row"><button class="btn ghost" data-act="open" data-k="lms">شفت حاجة على الـ LMS؟ بلّغ عنها</button></div>') +
     (!busyTmr ? '' : '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>') + pushCard();
 }
@@ -427,13 +433,13 @@ function vAdmin() {
     '<h2>الجدول</h2><div class="card"><p class="sm mute">أي حصة هنا بتتوزع لوحدها على ' + wRs() + ' المسؤولين عنها.</p>' +
     (upcoming.length ? '<ul class="list">' + upcoming.map(s => '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + rel(s.d) + ' · ' + ft(s.t) + ' · ' + L.forL(s) + ' · ' + esc(s.room) + '</span></span><button class="btn ghost" data-act="delS" data-s="' + s.id + '"' + (delArm === s.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === s.id ? 'متأكد؟' : 'شيل') + '</button></li>').join('') + '</ul>' : '<p class="mute">مفيش حصص جاية في الجدول.</p>') +
     '<h3 style="margin-top:14px">ضيف حصة</h3><div class="grid2">' +
-    '<label class="f">المادة<select id="aS">' + L.SUBJ.slice(0, 6).map(x => '<option>' + x + '</option>').join('') + '</select></label>' +
+    '<label class="f">المادة<select id="aS">' + L.SUBJ.slice(0, -1).map(x => '<option>' + x + '</option>').join('') + '</select></label>' +
     '<label class="f">النوع<select id="aT"><option value="lec">محاضرة</option><option value="lab">عملي</option><option value="gd">GD</option></select></label>' +
     '<label class="f">اليوم<input type="date" id="aD" value="' + TMR() + '"></label>' +
     '<label class="f">الساعة<input type="time" id="aH" value="08:30"></label>' +
     '<label class="f">لمين<select id="aW"><option>A</option><option>B</option><option>C</option>' + [1, 2, 3, 4, 5].map(t => '<option value="' + t + '">مجموعات ' + t + ' و' + (t + 5) + '</option>').join('') + '</select></label>' +
     '<label class="f">المكان<input type="text" id="aR" placeholder="Buss.111"></label></div><div class="row"><button class="btn dk" data-act="addS">ضيف</button></div>' +
-    '<details style="margin-top:12px"' + (bulkOpen ? ' open' : '') + '><summary class="sm" style="cursor:pointer;font-weight:600">ضيف جدول أسبوع كامل، من صورة أو نص</summary>' +
+    '<details data-k="bulk" style="margin-top:12px"' + det('bulk', bulkOpen) + '><summary>ضيف جدول أسبوع كامل، من صورة أو نص</summary>' +
     '<div class="row"><label class="file">' + (ocrBusy ? esc(ocrBusy) : 'ارفع صورة الجدول') + '<input type="file" accept="image/*" data-in="schedphoto"' + (ocrBusy ? ' disabled' : '') + '></label></div>' +
     (ocrNote ? '<p class="sm" style="background:var(--okbg);padding:8px 10px;border-radius:10px">' + ocrNote + '</p>' : '') + '<p class="sm mute">أو اكتب/الصق بنفسك: سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5)، المكان.</p><textarea id="bulk" data-in="bulktxt" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111">' + esc(bulkTxt) + '</textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>' +
     '<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>';
@@ -502,6 +508,7 @@ export function setup(theApi) {
   window.addEventListener('offline', paintSync);
   window.addEventListener('tib-update', () => { newVer = true; paintSync(); });
   api.bump();
+  document.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.k && d.isConnected) dOpen[d.dataset.k] = d.open; }, true);
   api.watchPublic(TODAY(), (k, v) => { if (k === 'err') { console.warn(v); return; } S[k] = v; later(); if (k === 'pubItems' || k === 'tree') schedReconcile(); });
   api.onAuth(user => {
     S.user = user; if (unMe) { unMe(); unMe = null; } if (unMember) { unMember(); unMember = null; }
@@ -628,7 +635,7 @@ function wire() {
         const { out, bad } = L.parseSchedule(document.getElementById('bulk').value);
         if (bad.length) { toast('فيه ' + bad.length + ' سطر مش مفهوم، أولهم: ' + bad[0].slice(0, 40)); return; }
         if (!out.length) { toast('الصق الجدول الأول'); return; }
-        await run(api.addSessions(out), 'اتضاف ' + out.length + ' حصة للجدول'); bulkTxt = ''; ocrNote = ''; bulkOpen = false; break;
+        await run(api.addSessions(out), 'اتضاف ' + out.length + ' حصة للجدول'); bulkTxt = ''; ocrNote = ''; bulkOpen = false; dOpen.bulk = false; break;
       }
       case 'delS': if (delArm !== sid) { delArm = sid; break; } delArm = null; await run(api.delSession(sid), 'الحصة اتشالت من الجدول'); break;
       // reps

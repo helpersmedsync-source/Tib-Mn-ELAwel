@@ -2,7 +2,7 @@
 export const TY = { lec: 'محاضرة', lab: 'عملي', gd: 'GD' };
 export const TAGS = ['اتلغت', 'اتأجلت', 'اتقدمت', 'المكان اتغير', 'جزء اتشال', 'جزء اتضاف', 'هاتوا حاجة معاكم', 'فيه تسجيل', 'حاجة غريبة'];
 export const LMST = ['Quiz', 'Assignment', 'Announcement', 'Formative', 'ملف مختلف', 'حاجة تانية'];
-export const SUBJ = ['ANA', 'Physiology', 'BIO', 'Pharma', 'Histology', 'Pathology', 'مادة تانية'];
+export const SUBJ = ['ANA', 'Physiology', 'BIO', 'Pharma', 'Histology', 'Pathology', 'Micro', 'Para', 'مادة تانية'];
 export const ALLG = ['A', 'B', 'C'].flatMap(x => Array.from({ length: 10 }, (_, i) => x + (i + 1)));
 export const DEFCFG = { app: 'طب', rep: 'مندوب', repF: 'مندوبة', reps: 'مناديب', adm: 'أدمنز', ta: 'معيد', tan: {}, mod: 'CVS', exam: '2027-01-28', examSet: false };
 export const DOMAIN = 'tib-app.example.com';

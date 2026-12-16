@@ -65,9 +65,13 @@ const acts = [...W.document.querySelectorAll('#app [data-act]')].map(b => b.data
 console.log('       rep buttons: ' + [...new Set(acts)].join(' '));
 const nb = $('[data-act=none]'); const before = ui._S.entries.length; click('[data-act=none]');
 await until(() => ui._S.entries.length === before + 1, 'rep taps "no change" and it is saved');
-ok2(text().includes('كل حصص الأسبوع'), 'rep sees every session this week');
-const pastBtn = [...W.document.querySelectorAll('details [data-act=none]')][0];
-if (pastBtn) { const n0 = ui._S.entries.length; pastBtn.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, 'rep logs on a past session'); } else ok2(false, 'past session has buttons');
+ok2(text().includes('باقي حصصك الأسبوع ده'), "rep sees the rest of their own week first");
+ok2(!!$('details[data-k=restwk]') && !$('details[data-k=restwk]').open, "the batch's other sessions sit in a folded list");
+const pastBtn = $('#mywk [data-act=none]');
+if (pastBtn) { const n0 = ui._S.entries.length; pastBtn.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, 'rep logs on their own earlier session'); } else ok2(false, 'own earlier session has buttons');
+{ const d = $('details[data-k=restwk]'); d.open = true; d.dispatchEvent(new W.Event('toggle')); await sleep(50);
+  const ob = $('details[data-k=restwk] [data-act=none]'), n0 = ui._S.entries.length;
+  if (ob) { ob.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, "rep logs on another group's session"); await sleep(300); ok2($('details[data-k=restwk]').open, 'the list stays open after the screen updates'); } else ok2(false, 'other sessions have buttons'); }
 ok2(!$('[data-act=att]'), 'no attend question when A1 has nothing tomorrow');
 if ($('[data-act=att]')) { click('[data-act=att]'); await sleep(800); }
 go('#batch'); await until(() => text().length > 50, 'rep sees batch page');
@@ -79,7 +83,7 @@ const { disableNetwork, enableNetwork } = await import('firebase/firestore');
 await disableNetwork(db);
 await until(() => pill().startsWith('مفيش نت'), 'status shows no connection');
 go('#rep'); await sleep(300);
-const offBtn = [...W.document.querySelectorAll('details [data-act=none]')][0];
+const offBtn = $('#mywk [data-act=none]') || $('details [data-act=none]');
 const n1 = ui._S.entries.length;
 if (offBtn) { offBtn.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n1 + 1, 'offline note shows at once'); }
 ok2(W.document.getElementById('toast').textContent.includes('أول ما النت يرجع'), 'toast says it will upload later');
