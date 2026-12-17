@@ -35,7 +35,7 @@ export function makeApi(app, auth, db, opts = {}) {
     return () => { stop = true; clearTimeout(t); if (un) un(); };
   }
   function watchPublic(today, cb) {
-    const since = L.addD(today, -28);
+    const since = L.addD(today, -L.WIN);
     const un = [
       onSnapshot(R('meta', 'cfg'), { includeMetadataChanges: true }, s => { setCache(s.metadata.fromCache); cb('cfg', s.exists() ? s.data() : null); }, e => cb('err', e)),
       onSnapshot(R('meta', 'owner'), s => cb('owner', s.exists() ? s.data() : null), e => cb('err', e)),
@@ -56,7 +56,7 @@ export function makeApi(app, auth, db, opts = {}) {
     return onSnapshot(R('members', uid()), { includeMetadataChanges: true }, s => { if (!s.metadata.hasPendingWrites) cb(s.exists() ? s.data() : null); }, () => cb(null));
   }
   function watchMember(me, today, cb) {
-    const since = L.addD(today, -28);
+    const since = L.addD(today, -L.WIN);
     const list = (name, q) => live((okd, bad) => onSnapshot(q, s => { okd(); cb(name, s.docs.map(d => ({ id: d.id, ...d.data() }))); }, bad), e => cb('err', e));
     const un = [
       list('reps', C('reps')),
@@ -270,7 +270,7 @@ export function makeApi(app, auth, db, opts = {}) {
       if (L.status(s, es, dec, today, L.assigned(s, live).map(x => x.id)) === 'pub') want['s_' + s.id] = L.pubSession(s, es, dec);
     });
     S.lms.filter(l => l.st === 'pub').forEach(l => { want['l_' + l.id] = L.pubLms(l); });
-    const since = L.addD(today, -28);
+    const since = L.addD(today, -L.WIN);
     for (const id of Object.keys(want)) if (want[id].d < since) delete want[id];
     const jobs = [];
     for (const [id, p] of Object.entries(want))

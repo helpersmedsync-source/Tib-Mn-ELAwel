@@ -126,7 +126,7 @@ if ($('[data-act=att]')) { click('[data-act=att]'); await sleep(800); }
     await until(() => { const m = ui._S.entries.filter(e => e.s === sidC && e.r === 'r_1'); return m.length === 1 && m[0].t === 'المحاضرة اتنقلت لقاعة 4'; }, 'only the edited version counts');
   } }
 // Messages: a button on a session a colleague logged, quick replies, and an inbox with WhatsApp.
-{ const sid = (ui._S.sessions.find(x => x.d === ui._S.entries.find(e => e.r === 'r_1').d) || ui._S.sessions[0]).id;
+{ const sid = ui._S.entries.find(e => e.r === 'r_1').s; // a session this leader logged, so it is surely on their screen
   const sOk = ui._S.reps.some(x => x.id === 'r_2');
   ui._S.entries.push({ id: 'fake1', s: sid, r: 'r_2', k: 'change', t: 'اتأجلت', d: ui._S.entries[0].d, tm: '07:00' }); ui.render(true); await sleep(100);
   const mb = $('[data-act=msgopen][data-to=r_2][data-s="' + sid + '"]');

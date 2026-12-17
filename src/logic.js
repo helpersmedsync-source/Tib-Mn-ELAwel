@@ -95,6 +95,8 @@ export function canon(x) {
   return JSON.stringify(x === undefined ? null : x);
 }
 // The whole batch page in one list, so a visitor reads one document instead of one per item.
+// How many days back the app loads and the batch page shows. Shorter means fewer reads on the free plan.
+export const WIN = 14;
 export function pageList(want) {
   let out = Object.keys(want).sort().map(id => ({ id, ...want[id] }));
   while (out.length && JSON.stringify(out).length > 800000) { out.sort(byTime); out = out.slice(1); out.sort((a, b) => a.id < b.id ? -1 : 1); }
