@@ -7,7 +7,7 @@ on:
         description: 'One session per line: 2026-12-20 08:30 10:30 Pharma lec A Buss.111 (groups: A/B/C, 1-5, or C1-5, A1,2,3,4)'
         required: true
       mode:
-        description: 'check or add'
+        description: 'check, add, or widen (adds groups to a session that is already there)'
         default: 'check'
 permissions:
   contents: read

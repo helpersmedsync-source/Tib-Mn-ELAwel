@@ -21,7 +21,23 @@ console.log('Already in the schedule from ' + from + ' to ' + to + ': ' + have.l
 have.sort(L.byTime).forEach(s => console.log('  have  ' + show(s) + (out.some(o => key(o) === key(s)) ? '' : '   (not in the new list)')));
 console.log('New: ' + fresh.length + ' of ' + out.length);
 fresh.forEach(s => console.log('  new   ' + show(s)));
-if (process.env.MODE !== 'add') { console.log('Check only; nothing written.'); process.exit(0); }
+// A session already there for the same day, time, subject and type whose groups the new line only widens (A1-4 -> A1-5).
+const base = s => [s.d, s.t, s.subj, s.type].join('|');
+const widen = fresh.map(s => {
+  if (!s.gs) return null;
+  const old = have.filter(h => base(h) === base(s) && Array.isArray(h.gs) && h.gs.every(g => s.gs.includes(g)));
+  return old.length === 1 ? { id: old[0].id, from: old[0].gs, s } : null;
+}).filter(Boolean);
+widen.forEach(w => console.log('  widen ' + show(w.s) + '   (was ' + w.from.join(',') + ')'));
+if (process.env.MODE !== 'add' && process.env.MODE !== 'widen') { console.log('Check only; nothing written.'); process.exit(0); }
+if (process.env.MODE === 'widen') {
+  if (!widen.length) { console.log('Nothing to widen.'); process.exit(1); }
+  const wb = db.batch();
+  widen.forEach(w => wb.update(db.collection('sessions').doc(w.id), { gs: w.s.gs, room: w.s.room }));
+  await wb.commit();
+  console.log('Widened ' + widen.length + ' sessions.');
+  process.exit(0);
+}
 const b = db.batch();
 fresh.forEach(s => b.set(db.collection('sessions').doc(), s));
 await b.commit();
