@@ -96,17 +96,28 @@ console.log('Owner corrects and adds to what went to the batch page');
   await sd(dd(db, 'dec', 'pe2'), { none: true, txt: '', by: api.uid() });
   go('#admin'); click('[data-act=atab][data-t=dec]');
   await until(() => !!$('details[data-k=pubed]') && !!$('[data-act=pubedit][data-s=pe1]') && !!$('[data-act=pubedit][data-s=pe2]'), 'the decisions tab lists what went to the batch page, with an edit button on each');
+  const tx = () => $('#app textarea[data-in=text]');
+  const pick = async (k, file) => { const el = W.document.querySelector('#app [data-in=' + k + ']'); Object.defineProperty(el, 'files', { value: [file], configurable: true }); el.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(150); };
   click('[data-act=pubedit][data-s=pe1]'); await sleep(100);
-  ok2($('#pubTxt') && $('#pubTxt').value === 'المحاضرة اتنقلت Buss.120', 'the edit box opens with what the batch page shows');
-  $('#pubTxt').value = 'المحاضرة اتنقلت Buss.120\nوهتبدأ 10:45'; $('#pubTxt').dispatchEvent(new W.Event('input', { bubbles: true }));
-  click('[data-act=pubsave][data-s=pe1]');
-  await until(() => { const d = ui._S.dec.pe1; return d && d.ed === true && d.txt.endsWith('وهتبدأ 10:45') && (d.files || []).length === 1; }, 'the correction is published, marked as edited, and keeps its file');
+  ok2(tx() && tx().value === 'المحاضرة اتنقلت Buss.120' && text().includes('اللي كان موجود'), 'the edit box opens with what the batch page shows and its file');
+  ok2(!!$('#app [data-in=photo][multiple]') && !!$('#app [data-in=pdf]') && !!$('#app [data-act=rec]'), 'the edit can take photos, a PDF and a voice note');
+  tx().value = 'المحاضرة اتنقلت Buss.120\nوهتبدأ 10:45'; tx().dispatchEvent(new W.Event('input', { bubbles: true }));
+  await pick('pdf', new File([new Uint8Array(300_000).map((_, i) => i % 31)], 'Physio slides.pdf', { type: 'application/pdf' }));
+  ok2(text().includes('Physio slides.pdf'), 'the new PDF shows on the edit before saving');
+  click('[data-act=submit][data-k=pubed]');
+  await until(() => { const d = ui._S.dec.pe1; return d && d.ed === true && d.txt.endsWith('وهتبدأ 10:45') && (d.files || []).length === 2 && d.files.some(f => f.name === 'Physio slides.pdf'); }, 'the correction is published with the old file and the new PDF, marked as edited');
   const p = L.pubSession(ui._S.sessions.find(x => x.id === 'pe1'), [], ui._S.dec.pe1);
-  ok2(p.ed === true && p.txt.includes('10:45'), 'the batch page copy carries the edit and the edited mark');
+  ok2(p.ed === true && p.txt.includes('10:45') && p.files.length === 2, 'the batch page copy carries the edit, both files and the edited mark');
   click('[data-act=pubedit][data-s=pe2]'); await sleep(100);
-  $('#pubTxt').value = 'الدكتور ضاف سكشن'; $('#pubTxt').dispatchEvent(new W.Event('input', { bubbles: true }));
-  click('[data-act=pubsave][data-s=pe2]');
+  tx().value = 'الدكتور ضاف سكشن'; tx().dispatchEvent(new W.Event('input', { bubbles: true }));
+  click('[data-act=submit][data-k=pubed]');
   await until(() => { const d = ui._S.dec.pe2; return d && d.none === false && d.txt === 'الدكتور ضاف سكشن'; }, 'a session marked "nothing new" can get an added change');
+  // A published lecture note takes a new PDF too.
+  const det = $('details[data-k=lmsdone]'); if (det) det.open = true;
+  click('[data-act=lmsedit][data-id=patho1]'); await sleep(100);
+  await pick('pdf', new File([new Uint8Array(200_000).map((_, i) => i % 17)], 'Patho extra.pdf', { type: 'application/pdf' }));
+  click('[data-act=lmssave][data-id=patho1]');
+  await until(() => { const l = ui._S.lms.find(x => x.id === 'patho1'); return l && (l.files || []).some(f => f.name === 'Patho extra.pdf'); }, 'a published lecture note can get a PDF added in its edit');
 }
 
 console.log('Owner edits the week summary');

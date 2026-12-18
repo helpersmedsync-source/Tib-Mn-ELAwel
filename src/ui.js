@@ -163,24 +163,29 @@ async function toggleRec() {
 let openF = null, pend = null, busy = false;
 const newPend = () => ({ tags: [], text: '', photo: null, files: [], kept: [], subj: 'Pharma', lt: 'محاضرة أونلاين', link: '', recl: '' });
 const formOk = k => !!(pend && !busy && (pend.text.trim() || pend.photo || pend.files.length || pend.kept.length || (k !== 'lms' && pend.tags.length) || (k === 'lms' && (L.safeUrl(pend.link) || L.safeUrl(pend.recl)))));
+// Voice, photo, PDF and audio-file buttons, and what's attached so far. Used by every form that takes files.
+function fileRow() {
+  return '<div class="row" style="margin-top:8px"><button type="button" class="file' + (rec ? ' rec' : '') + '" data-act="rec">' + (rec ? 'وقّف التسجيل ' + fmtS(rec.secs) : 'سجّل صوت') + '</button>' +
+    '<label class="file">+ صور<input type="file" accept="image/*" multiple data-in="photo"></label>' +
+    '<label class="file">+ PDF<input type="file" accept="application/pdf,.pdf" data-in="pdf"></label>' +
+    '<label class="file">+ ملف صوت<input type="file" accept="audio/*" data-in="voice" id="voiceIn"></label></div>' +
+    (pend.kept.length ? '<div class="att">' + pend.kept.map((f, i) => '<span class="pf"><b>' + (f.k === 'voice' ? 'صوت' : f.k === 'photo' ? 'صورة' : 'PDF') + '</b> ' + esc(f.k === 'pdf' ? f.name : 'اللي كان موجود') + '<button type="button" data-act="unkept" data-i="' + i + '" aria-label="شيله">×</button></span>').join('') + '</div>' : '') +
+    (pend.files.length ? '<div class="att">' + pend.files.map((f, i) => f.k === 'voice'
+      ? '<span class="pf" style="flex-basis:100%;max-width:340px"><audio controls preload="metadata" data-u="' + f.u + '" aria-label="الصوت اللي سجلته" style="flex:1;height:36px"></audio><button type="button" data-act="unfile" data-i="' + i + '" aria-label="شيل الصوت">×</button></span>'
+      : f.k === 'photo' ? '<span class="pf"><img alt="" data-u="' + f.u + '" style="max-width:96px;border-radius:10px"><button type="button" data-act="unfile" data-i="' + i + '" aria-label="شيل الصورة">×</button></span>'
+      : '<span class="pf"><b>PDF</b> ' + esc(f.name) + '<button type="button" data-act="unfile" data-i="' + i + '" aria-label="شيل الملف">×</button></span>').join('') + '</div>' : '') +
+    (pend.photo ? '<span class="pf" style="margin-top:8px"><img alt="" data-u="' + pend.photo.u + '" style="max-width:120px;border-radius:10px"><button type="button" data-act="unphoto" aria-label="شيل الصورة">×</button></span>' : '');
+}
 function formHtml(kind, sid) {
-  const hint = { change: 'إيه اللي حصل؟', add: 'إيه اللي عاوز تضيفه؟', differ: 'إيه اللي إنت شايفه مختلف؟', lms: 'ضيف محاضرة أو حاجة من الـ LMS' }[kind];
+  const hint = { change: 'إيه اللي حصل؟', add: 'إيه اللي عاوز تضيفه؟', differ: 'إيه اللي إنت شايفه مختلف؟', lms: 'ضيف محاضرة أو حاجة من الـ LMS', pubed: 'عدّل الكلام أو ضيف عليه، وتقدر تضيف صور أو PDF أو صوت' }[kind];
   const top = kind === 'lms'
     ? '<label class="f">المادة<select data-in="subj">' + L.SUBJ.map(x => '<option' + (pend.subj === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label><div class="tags">' + L.LMST.map(x => '<button type="button" data-act="lt" data-v="' + x + '" aria-pressed="' + (pend.lt === x) + '">' + x + '</button>').join('') + '</div>' +
       '<label class="f">لينك المحاضرة (لو أونلاين، مش لازم)<input type="url" dir="ltr" inputmode="url" data-in="lnk" placeholder="https://" value="' + esc(pend.link) + '"></label>' +
       '<label class="f">لينك التسجيل (لو نزل)<input type="url" dir="ltr" inputmode="url" data-in="recl" placeholder="https://" value="' + esc(pend.recl) + '"></label>'
-    : '<div class="tags">' + L.TAGS.map(x => '<button type="button" data-act="tag" data-v="' + x + '" aria-pressed="' + pend.tags.includes(x) + '">' + x + '</button>').join('') + '</div>';
+    : kind === 'pubed' ? '' : '<div class="tags">' + L.TAGS.map(x => '<button type="button" data-act="tag" data-v="' + x + '" aria-pressed="' + pend.tags.includes(x) + '">' + x + '</button>').join('') + '</div>';
   return '<div class="card" style="background:var(--bg);margin:12px 0 0"><h3>' + hint + '</h3>' + top +
     '<textarea data-in="text" placeholder="' + (kind === 'lms' ? 'النوتس اللي أخدتها، أو المطلوب من المحاضرة، أو اللي نزل على الـ LMS' : 'مثلا: الـ lab اتنقل لمعمل 2 في الدور التالت') + '">' + esc(pend.text) + '</textarea>' +
-    '<div class="row" style="margin-top:8px"><button type="button" class="file' + (rec ? ' rec' : '') + '" data-act="rec">' + (rec ? 'وقّف التسجيل ' + fmtS(rec.secs) : 'سجّل صوت') + '</button>' +
-    '<label class="file">' + (pend.photo ? 'غيّر الصورة' : '+ صورة') + '<input type="file" accept="image/*" data-in="photo"></label>' +
-    '<label class="file">+ PDF<input type="file" accept="application/pdf,.pdf" data-in="pdf"></label>' +
-    '<label class="file">+ ملف صوت<input type="file" accept="audio/*" data-in="voice" id="voiceIn"></label></div>' +
-    (pend.kept.length ? '<div class="att">' + pend.kept.map((f, i) => '<span class="pf"><b>' + (f.k === 'voice' ? 'صوت' : f.k === 'photo' ? 'صورة' : 'PDF') + '</b> ' + esc(f.k === 'pdf' ? f.name : 'من اللي سجلته') + '<button type="button" data-act="unkept" data-i="' + i + '" aria-label="شيله">×</button></span>').join('') + '</div>' : '') +
-    (pend.files.length ? '<div class="att">' + pend.files.map((f, i) => f.k === 'voice'
-      ? '<span class="pf" style="flex-basis:100%;max-width:340px"><audio controls preload="metadata" data-u="' + f.u + '" aria-label="الصوت اللي سجلته" style="flex:1;height:36px"></audio><button type="button" data-act="unfile" data-i="' + i + '" aria-label="شيل الصوت">×</button></span>'
-      : '<span class="pf"><b>PDF</b> ' + esc(f.name) + '<button type="button" data-act="unfile" data-i="' + i + '" aria-label="شيل الملف">×</button></span>').join('') + '</div>' : '') +
-    (pend.photo ? '<span class="pf" style="margin-top:8px"><img alt="" data-u="' + pend.photo.u + '" style="max-width:120px;border-radius:10px"><button type="button" data-act="unphoto" aria-label="شيل الصورة">×</button></span>' : '') +
+    fileRow() +
     '<div class="row"><button class="btn pri" data-act="submit" data-k="' + kind + '" data-s="' + (sid || '') + '"' + (formOk(kind) ? '' : ' disabled') + '>' + (busy ? 'بيرفع…' : 'ابعت') + '</button><button class="btn ghost" data-act="cancel">إلغاء</button></div></div>';
 }
 async function uploadPend() {
@@ -453,7 +458,7 @@ function vSettings() {
       }).join('') : '<p class="mute">لسه مفيش أدمنز غيرك.</p>') +
       '<h3 style="margin-top:14px">ضيف أدمن</h3><div class="grid2"><label class="f">الاسم<input type="text" id="aN" maxlength="30"></label><label class="f">اسم دخول بالإنجليزي<input type="text" id="aU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="nadine"></label></div><div class="row"><button class="btn dk" data-act="aadd">ضيف واعمله كود</button></div></div>' : '');
 }
-let lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, ownDraft = '', pubEd = null, pubDraft = '', sumEdit = null, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
+let lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, ownDraft = '', sumEdit = null, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
 function summary(withThanks) {
   const T = TODAY(), from = L.addD(T, -6);
   const pubs = S.sessions.filter(s => s.d >= from && s.d <= T && stOf(s) === 'pub').sort(L.byTime);
@@ -502,7 +507,7 @@ function vAdmin() {
     const ad = S.admins.find(a => a.id === l.r), r = ad ? { name: ad.name, g: wA().replace(/^ال/, '') } : rep(l.r);
     return '<article class="card"><div class="th"><div><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">من ' + esc(fn(r)) + ' (' + esc(r.g) + ') · ' + rel(l.d) + ' ' + ft(l.tm) + '</div></div><span class="chip ' + (l.st === 'new' ? 'flag' : l.st === 'pub' ? 'pub' : l.st === 'contact' ? 'wait' : 'none') + '">' + lmsLab[l.st] + '</span></div>' +
       (lmsEdit === l.id
-        ? '<label class="f">الكلام<textarea id="leT" data-in="leT">' + esc(lmsDraft.t) + '</textarea></label><label class="f">لينك المحاضرة<input type="url" dir="ltr" id="leL" data-in="leL" value="' + esc(lmsDraft.link) + '"></label><label class="f">لينك التسجيل<input type="url" dir="ltr" id="leR" data-in="leR" value="' + esc(lmsDraft.recl) + '"></label><div class="row"><button class="btn pri" data-act="lmssave" data-id="' + l.id + '">احفظ</button><button class="btn ghost" data-act="lmscancel">إلغاء</button></div>'
+        ? '<label class="f">الكلام<textarea id="leT" data-in="leT">' + esc(lmsDraft.t) + '</textarea></label><label class="f">لينك المحاضرة<input type="url" dir="ltr" id="leL" data-in="leL" value="' + esc(lmsDraft.link) + '"></label><label class="f">لينك التسجيل<input type="url" dir="ltr" id="leR" data-in="leR" value="' + esc(lmsDraft.recl) + '"></label>' + (pend ? fileRow() : '') + '<div class="row"><button class="btn pri" data-act="lmssave" data-id="' + l.id + '">' + (busy ? 'بيرفع…' : 'احفظ') + '</button><button class="btn ghost" data-act="lmscancel">إلغاء</button></div>'
         : '<p>' + esc(l.t) + '</p>' + linksHtml(l) + attHtml(l.files) + (l.st !== 'pub' || can('pubed') ? '<div class="row"><button class="btn ghost" data-act="lmsedit" data-id="' + l.id + '">عدّل</button></div>' : '')) +
       (lmsEdit === l.id ? '' : l.st === 'new' || l.st === 'contact' ? '<div class="row"><button class="btn dk" data-act="lms" data-id="' + l.id + '" data-v="pub">انشرها للدفعة</button>' + (l.st === 'new' ? '<button class="btn" data-act="lms" data-id="' + l.id + '" data-v="contact">هنكلم الدكتور</button>' : '') + '<button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">مش محتاجة حاجة</button></div>' : l.st === 'pub' ? '<div class="row"><button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">شيلها من صفحة الدفعة</button></div>' : '') + '</article>';
   };
@@ -510,8 +515,8 @@ function vAdmin() {
   const pubCard = s => {
     const es = ents(s.id), st = stOf(s), d = S.dec[s.id], txt = L.shownText(s, es, d), fl = L.shownFiles(es, d), ed = L.hard(d) && L.hard(d).ed;
     return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip ' + st + '">' + (ed ? 'اتعدّلت' : KIND_LAB[st]) + '</span></div>' +
-      (pubEd === s.id
-        ? '<label class="f">' + (st === 'none' ? 'اكتب التغيير اللي هيتنشر' : 'عدّل الكلام أو ضيف عليه') + '<textarea id="pubTxt" data-in="pubT">' + esc(pubDraft) + '</textarea></label>' + (fl.length ? '<p class="sm mute">الملفات اللي معاها هتفضل زي ما هي.</p>' : '') + '<div class="row"><button class="btn pri" data-act="pubsave" data-s="' + s.id + '">احفظ وانشر</button><button class="btn ghost" data-act="pubcancel">إلغاء</button></div>'
+      (openF && openF.k === 'pubed' && openF.s === s.id && pend
+        ? formHtml('pubed', s.id)
         : (txt ? '<p style="white-space:pre-line">' + esc(txt) + '</p>' : '<p class="mute">اتسجل إن مفيش جديد.</p>') + attHtml(fl) + '<div class="row"><button class="btn ghost" data-act="pubedit" data-s="' + s.id + '">' + (st === 'none' ? 'ضيف تغيير' : 'عدّل أو ضيف') + '</button></div>') + '</article>';
   };
   const pubList = can('pubed') ? S.sessions.filter(s => s.d >= L.addD(T, -L.WIN) && s.d <= T && ['pub', 'none'].includes(stOf(s))).sort(L.byTime).reverse() : [];
@@ -541,7 +546,7 @@ function vAdmin() {
   else body = '<p class="sm mute">هنا بس اللي مستنيك، وأول ما تخلّصه يختفي.</p>' +
     (flagHtml || readyHtml || lmsOpen.length || waits.length ? flagHtml + readyHtml + lmsOpen.map(lmsCard).join('') + ((waits.length ? '<h2>مستني تأكيد زميل</h2><p class="sm mute">تقدر تعتمد كلام ليدر واحد على طول من غير ما تستنى التأكيد.</p>' + waits.map(s => { const es = ents(s.id), ch = es.filter(e => e.k === 'change' || e.k === 'add'), e = ch[ch.length - 1] || es[es.length - 1], nm = esc(fn(rep(e.r))); return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip wait">ليدر واحد بس</span></div><p><b>' + nm + ':</b> ' + esc(ch.length ? ch.map(L.etext).join('. ') : 'مفيش جديد') + '</p>' + attHtml(ch.flatMap(x => x.files || [])) + '<div class="row"><button class="btn dk" data-act="okone" data-s="' + s.id + '" data-n="' + (ch.length ? '' : '1') + '">' + (ch.length ? 'اعتمد كلام ' + nm + ' وانشره' : 'اعتمد إن مفيش جديد') + '</button></div><p class="sm mute">أو استنى لحد ما حد من زمايله يأكد.</p></article>'; }).join('') : '')) : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
     (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '') +
-    (pubList.length ? '<details class="fold" data-k="pubed"' + det('pubed', pubList.some(s => s.id === pubEd)) + '><summary>اللي اتنشر للدفعة: عدّل أو ضيف <span class="chip">' + pubList.length + '</span></summary>' + pubList.map(pubCard).join('') + '</details>' : '');
+    (pubList.length ? '<details class="fold" data-k="pubed"' + det('pubed', pubList.some(s => !!openF && openF.k === 'pubed' && openF.s === s.id)) + '><summary>اللي اتنشر للدفعة: عدّل أو ضيف <span class="chip">' + pubList.length + '</span></summary>' + pubList.map(pubCard).join('') + '</details>' : '');
   return seg('admin') + strip() + body;
 }
 
@@ -801,10 +806,16 @@ function wire() {
       case 'rec': toggleRec(); return;
       case 'submit': {
         const k = b.dataset.k;
+        if (k === 'pubed' && !can('pubed')) return;
         busy = true; render(true);
         let files = [];
         try { files = (pend.kept || []).concat(await uploadPend()); } catch (x) { busy = false; render(true); toast(errMsg(x)); return; }
         busy = false;
+        if (k === 'pubed') {
+          const txt = pend.text.trim();
+          openF = null; pend = null;
+          await run(api.decide(sid, { none: false, txt, files, ed: true }), 'اتعدّلت واتنشرت للدفعة'); break;
+        }
         if (k === 'lms') {
           const g0 = L.growth(r, S.entries, S.lms);
           api.reportLms({ r: r.id, subj: pend.subj, lt: pend.lt, t: pend.text.trim(), files, link: L.safeUrl(pend.link), recl: L.safeUrl(pend.recl), d: TODAY(), tm: nowT() }).done.catch(x => toast(errMsg(x)));
@@ -849,24 +860,22 @@ function wire() {
         await run(api.announceUpd(updNote.trim().slice(0, 120)), 'هيوصل للكل تنبيه إن فيه تحديث خلال دقايق'); updNote = ''; break;
       }
       case 'owncancel': ownFor = null; break;
-      case 'pubedit': { const s0 = S.sessions.find(x => x.id === sid); if (!s0 || !can('pubed')) return; pubEd = sid; pubDraft = L.shownText(s0, ents(sid), S.dec[sid]); break; }
-      case 'pubcancel': pubEd = null; break;
-      case 'pubsave': {
-        if (!can('pubed')) return;
-        const v = pubDraft.trim(); if (!v) { toast('اكتب الكلام الأول'); return; }
-        const files = L.shownFiles(ents(sid), S.dec[sid]);
-        pubEd = null; pubDraft = '';
-        await run(api.decide(sid, { none: false, txt: v, files, ed: true }), 'اتعدّلت واتنشرت للدفعة'); break;
+      case 'pubedit': {
+        const s0 = S.sessions.find(x => x.id === sid); if (!s0 || !can('pubed')) return;
+        stopRec(false); openF = { s: sid, k: 'pubed' }; pend = newPend();
+        pend.text = L.shownText(s0, ents(sid), S.dec[sid]); pend.kept = L.shownFiles(ents(sid), S.dec[sid]).slice(); break;
       }
-      case 'lmsedit': { const l = S.lms.find(x => x.id === b.dataset.id); if (!l) return; lmsEdit = l.id; lmsDraft = { t: l.t || '', link: l.link || '', recl: l.recl || '' }; break; }
-      case 'lmscancel': lmsEdit = null; break;
+      case 'lmsedit': { const l = S.lms.find(x => x.id === b.dataset.id); if (!l) return; stopRec(false); openF = null; lmsEdit = l.id; lmsDraft = { t: l.t || '', link: l.link || '', recl: l.recl || '' }; pend = newPend(); pend.kept = (l.files || []).slice(); break; }
+      case 'lmscancel': stopRec(false); lmsEdit = null; pend = null; break;
       case 'lmssave': {
         const id = b.dataset.id, t = lmsDraft.t.trim(), link = lmsDraft.link.trim(), recl = lmsDraft.recl.trim();
         if (!t) { toast('اكتب الكلام الأول'); return; }
         if ((link && !L.safeUrl(link)) || (recl && !L.safeUrl(recl))) { toast('اللينك لازم يبدأ بـ https://'); return; }
         const was = S.lms.find(x => x.id === id), pubd = was && was.st === 'pub';
         if (pubd && !can('pubed')) return;
-        lmsEdit = null; await run(api.editLms(id, { t, link: L.safeUrl(link), recl: L.safeUrl(recl), ...(pubd ? { ed: true } : {}) }), pubd ? 'اتعدّلت واتنشرت للدفعة' : 'اتحفظ'); break;
+        let files = was ? was.files || [] : [];
+        if (pend) { if (busy) return; busy = true; render(true); try { files = pend.kept.concat(await uploadPend()); } catch (x) { busy = false; render(true); toast(errMsg(x)); return; } busy = false; }
+        lmsEdit = null; pend = null; await run(api.editLms(id, { t, link: L.safeUrl(link), recl: L.safeUrl(recl), files, ...(pubd ? { ed: true } : {}) }), pubd ? 'اتعدّلت واتنشرت للدفعة' : 'اتحفظ'); break;
       }
       case 'ownsave': { const v = ownDraft.trim(); if (!v) { toast('اكتب الكلام الأول'); return; } ownFor = null; ownDraft = ''; await run(api.decide(sid, { none: false, txt: v }), 'اتنشر للدفعة'); break; }
       case 'nochange': await run(api.decide(sid, { none: true, txt: '' }), 'اتسجل إن مفيش تغيير'); break;
@@ -943,7 +952,6 @@ function wire() {
     if (k === 'msgt' && msgFor) { msgFor.t = e.target.value; const sb = document.querySelector('[data-act=msgsend]'); if (sb) sb.disabled = !msgFor.t.trim(); }
     if (k === 'updn') updNote = e.target.value;
     if (k === 'ownT') ownDraft = e.target.value;
-    if (k === 'pubT') pubDraft = e.target.value;
     if (k === 'sum') sumEdit = e.target.value;
     if (k === 'bulktxt') bulkTxt = e.target.value;
     if (k === 'leT' || k === 'leL' || k === 'leR') lmsDraft[{ leT: 't', leL: 'link', leR: 'recl' }[k]] = e.target.value;
@@ -980,7 +988,11 @@ function wire() {
       await run(api.setCfg({ exam: L.exams({ exam: xs }) }), 'اتظبطت الامتحانات');
     }
     if (k === 'mod' && val.trim()) await run(api.setCfg({ mod: val.trim() }), 'اتحفظ');
-    if (k === 'photo' && pend && e.target.files[0]) { try { const bl = await shrink(e.target.files[0]); pend.photo = { blob: bl, k: 'photo', name: 'صورة.jpg', u: URL.createObjectURL(bl) }; render(true); } catch (x) { toast('مش قادر أقرا الصورة دي'); } }
+    if (k === 'photo' && pend && e.target.files.length) {
+      const fs = [...e.target.files].slice(0, 10); let n = 0;
+      for (const f of fs) { try { const bl = await shrink(f); if (!pend) return; pend.files.push({ blob: bl, k: 'photo', name: 'صورة.jpg', u: URL.createObjectURL(bl) }); n++; } catch (x) { toast('مش قادر أقرا صورة من دول'); } }
+      e.target.value = ''; render(true); if (n) toast(n > 1 ? n + ' صور اتضافوا' : 'الصورة اتضافت');
+    }
     if ((k === 'voice' || k === 'pdf') && pend && e.target.files[0]) {
       const f = e.target.files[0];
       if (k === 'pdf' && !/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast('ده مش ملف PDF'); return; }
