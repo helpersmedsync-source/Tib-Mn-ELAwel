@@ -220,7 +220,8 @@ header{padding-bottom:14px;border-radius:0 0 22px 22px}
 .dock [aria-current=page] svg{transform:translateY(-2px)}
 .dock .cnt{position:absolute;top:2px;inset-inline-start:calc(50% + 6px);background:var(--acc);color:#fff;border-radius:99px;font-size:11px;min-width:18px;padding:0 5px;line-height:18px;text-align:center}
 body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
-#toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+#toast{bottom:calc(84px + env(safe-area-inset-bottom));opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .25s,transform .25s,visibility .25s;pointer-events:none}
+#toast.on{opacity:1;visibility:visible;transform:none}
 /* small things */
 .prog{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:2px}
 .prog i{display:block;height:100%;background:var(--ok);border-radius:99px;transition:width .5s var(--ease)}
