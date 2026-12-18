@@ -84,7 +84,29 @@ console.log('Owner edits a posted lecture note');
   ta().blur(); ui.render(); await sleep(100);
   ok2(ta() && ta().value.startsWith('سطر 1 بعد التعديل'), 'what was typed survives a screen update');
   click('[data-act=lmssave][data-id=patho1]');
-  await until(() => { const l = ui._S.lms.find(x => x.id === 'patho1'); return l && l.t.startsWith('سطر 1 بعد التعديل') && l.recl === 'https://example.com/rec'; }, 'the edit is saved');
+  await until(() => { const l = ui._S.lms.find(x => x.id === 'patho1'); return l && l.t.startsWith('سطر 1 بعد التعديل') && l.recl === 'https://example.com/rec' && l.ed === true; }, 'the edit is saved and the note is marked as edited after it went out');
+}
+
+console.log('Owner corrects and adds to what went to the batch page');
+{ const { doc: dd, setDoc: sd } = await import('firebase/firestore');
+  const L = await import('../src/logic.js'), T = new Date().toISOString().slice(0, 10), Y = L.addD(T, -1);
+  await sd(dd(db, 'sessions', 'pe1'), { d: Y, t: '10:30', e: '12:30', subj: 'Physiology', type: 'lec', room: 'Buss.111', grp: 'A' });
+  await sd(dd(db, 'sessions', 'pe2'), { d: Y, t: '12:30', e: '14:30', subj: 'ANA', type: 'lec', room: 'Buss.111', grp: 'A' });
+  await sd(dd(db, 'dec', 'pe1'), { none: false, txt: 'المحاضرة اتنقلت Buss.120', files: [{ id: 'f1', n: 'x.pdf' }], by: api.uid() });
+  await sd(dd(db, 'dec', 'pe2'), { none: true, txt: '', by: api.uid() });
+  go('#admin'); click('[data-act=atab][data-t=dec]');
+  await until(() => !!$('details[data-k=pubed]') && !!$('[data-act=pubedit][data-s=pe1]') && !!$('[data-act=pubedit][data-s=pe2]'), 'the decisions tab lists what went to the batch page, with an edit button on each');
+  click('[data-act=pubedit][data-s=pe1]'); await sleep(100);
+  ok2($('#pubTxt') && $('#pubTxt').value === 'المحاضرة اتنقلت Buss.120', 'the edit box opens with what the batch page shows');
+  $('#pubTxt').value = 'المحاضرة اتنقلت Buss.120\nوهتبدأ 10:45'; $('#pubTxt').dispatchEvent(new W.Event('input', { bubbles: true }));
+  click('[data-act=pubsave][data-s=pe1]');
+  await until(() => { const d = ui._S.dec.pe1; return d && d.ed === true && d.txt.endsWith('وهتبدأ 10:45') && (d.files || []).length === 1; }, 'the correction is published, marked as edited, and keeps its file');
+  const p = L.pubSession(ui._S.sessions.find(x => x.id === 'pe1'), [], ui._S.dec.pe1);
+  ok2(p.ed === true && p.txt.includes('10:45'), 'the batch page copy carries the edit and the edited mark');
+  click('[data-act=pubedit][data-s=pe2]'); await sleep(100);
+  $('#pubTxt').value = 'الدكتور ضاف سكشن'; $('#pubTxt').dispatchEvent(new W.Event('input', { bubbles: true }));
+  click('[data-act=pubsave][data-s=pe2]');
+  await until(() => { const d = ui._S.dec.pe2; return d && d.none === false && d.txt === 'الدكتور ضاف سكشن'; }, 'a session marked "nothing new" can get an added change');
 }
 
 console.log('Owner edits the week summary');

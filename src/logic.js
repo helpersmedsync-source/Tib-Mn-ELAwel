@@ -94,14 +94,21 @@ export const owes = (st, es, rid) => st === 'missing' || (['wait', 'ready', 'hol
 export function pubSession(s, es, d) {
   const dec = hard(d);
   const base = { kind: 's', ref: s.id, d: s.d, t: s.t || '', title: title(s), forL: forL(s), grp: s.grp || null, ta: s.ta || null, ...(Array.isArray(s.gs) && s.gs.length ? { gs: s.gs } : {}) };
-  if (dec) return { ...base, byAdm: true, txt: dec.txt || '', files: dec.files || [], items: [] };
+  if (dec) return { ...base, byAdm: true, txt: dec.txt || '', files: dec.files || [], items: [], ...(dec.ed ? { ed: true } : {}) };
   const items = es.filter(e => e.k === 'change' || e.k === 'add').sort(byTime)
     .map(e => ({ tags: e.tags || [], t: e.t || '', files: e.files || [] }));
   return { ...base, byAdm: false, txt: '', items };
 }
 export function pubLms(l) {
-  return { kind: 'l', ref: l.id, d: l.d, t: l.tm || '', subj: l.subj, lt: l.lt, txt: l.t || '', files: l.files || [], link: safeUrl(l.link), recl: safeUrl(l.recl) };
+  return { kind: 'l', ref: l.id, d: l.d, t: l.tm || '', subj: l.subj, lt: l.lt, txt: l.t || '', files: l.files || [], link: safeUrl(l.link), recl: safeUrl(l.recl), ...(l.ed ? { ed: true } : {}) };
 }
+// What the batch page shows for a published session, as one text an admin can edit.
+export function shownText(s, es, d) {
+  const dec = hard(d);
+  if (dec) return dec.none ? '' : dec.txt || '';
+  return es.filter(e => e.k === 'change' || e.k === 'add').sort(byTime).map(etext).filter(Boolean).join('\n');
+}
+export const shownFiles = (es, d) => { const dec = hard(d); return dec ? dec.files || [] : es.filter(e => e.k === 'change' || e.k === 'add').flatMap(e => e.files || []); };
 export const pubFiles = p => (p.files || []).concat(...(p.items || []).map(i => i.files || []));
 // Compare two published docs on what the page shows.
 export const sameShown = (a, b) => canon(strip(a)) === canon(strip(b));

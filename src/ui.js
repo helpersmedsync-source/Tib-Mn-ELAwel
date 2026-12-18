@@ -31,7 +31,7 @@ const meAdm = () => isAdm() ? S.admins.find(a => a.id === S.me.id) : null;
 const meRep = () => S.me && S.me.role === 'rep' ? S.reps.find(r => r.id === S.me.id && !r.off) : null;
 const can = k => { if (isOwner()) return true; const a = meAdm(); return !!(a && a.perms && a.perms[k]); };
 // Settings switches the owner can give each admin. 'names' is the older switch that covered all three kinds of names.
-const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم'], ['schedph', () => 'يضيف الجدول من صورة']];
+const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم'], ['schedph', () => 'يضيف الجدول من صورة'], ['pubed', () => 'يعدّل ويضيف على اللي اتنشر للدفعة']];
 const canN = k => can(k) || can('names');
 const canSet = () => isOwner() || ['app', 'module', 'upd'].some(can) || ['roles', 'anames', 'tan'].some(canN);
 const ents = id => S.entries.filter(e => e.s === id).sort(L.byTime);
@@ -453,7 +453,7 @@ function vSettings() {
       }).join('') : '<p class="mute">لسه مفيش أدمنز غيرك.</p>') +
       '<h3 style="margin-top:14px">ضيف أدمن</h3><div class="grid2"><label class="f">الاسم<input type="text" id="aN" maxlength="30"></label><label class="f">اسم دخول بالإنجليزي<input type="text" id="aU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="nadine"></label></div><div class="row"><button class="btn dk" data-act="aadd">ضيف واعمله كود</button></div></div>' : '');
 }
-let lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, ownDraft = '', sumEdit = null, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
+let lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, ownDraft = '', pubEd = null, pubDraft = '', sumEdit = null, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
 function summary(withThanks) {
   const T = TODAY(), from = L.addD(T, -6);
   const pubs = S.sessions.filter(s => s.d >= from && s.d <= T && stOf(s) === 'pub').sort(L.byTime);
@@ -503,9 +503,18 @@ function vAdmin() {
     return '<article class="card"><div class="th"><div><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">من ' + esc(fn(r)) + ' (' + esc(r.g) + ') · ' + rel(l.d) + ' ' + ft(l.tm) + '</div></div><span class="chip ' + (l.st === 'new' ? 'flag' : l.st === 'pub' ? 'pub' : l.st === 'contact' ? 'wait' : 'none') + '">' + lmsLab[l.st] + '</span></div>' +
       (lmsEdit === l.id
         ? '<label class="f">الكلام<textarea id="leT" data-in="leT">' + esc(lmsDraft.t) + '</textarea></label><label class="f">لينك المحاضرة<input type="url" dir="ltr" id="leL" data-in="leL" value="' + esc(lmsDraft.link) + '"></label><label class="f">لينك التسجيل<input type="url" dir="ltr" id="leR" data-in="leR" value="' + esc(lmsDraft.recl) + '"></label><div class="row"><button class="btn pri" data-act="lmssave" data-id="' + l.id + '">احفظ</button><button class="btn ghost" data-act="lmscancel">إلغاء</button></div>'
-        : '<p>' + esc(l.t) + '</p>' + linksHtml(l) + attHtml(l.files) + '<div class="row"><button class="btn ghost" data-act="lmsedit" data-id="' + l.id + '">عدّل</button></div>') +
+        : '<p>' + esc(l.t) + '</p>' + linksHtml(l) + attHtml(l.files) + (l.st !== 'pub' || can('pubed') ? '<div class="row"><button class="btn ghost" data-act="lmsedit" data-id="' + l.id + '">عدّل</button></div>' : '')) +
       (lmsEdit === l.id ? '' : l.st === 'new' || l.st === 'contact' ? '<div class="row"><button class="btn dk" data-act="lms" data-id="' + l.id + '" data-v="pub">انشرها للدفعة</button>' + (l.st === 'new' ? '<button class="btn" data-act="lms" data-id="' + l.id + '" data-v="contact">هنكلم الدكتور</button>' : '') + '<button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">مش محتاجة حاجة</button></div>' : l.st === 'pub' ? '<div class="row"><button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">شيلها من صفحة الدفعة</button></div>' : '') + '</article>';
   };
+  // What already went to the batch page, for whoever may correct or add to it.
+  const pubCard = s => {
+    const es = ents(s.id), st = stOf(s), d = S.dec[s.id], txt = L.shownText(s, es, d), fl = L.shownFiles(es, d), ed = L.hard(d) && L.hard(d).ed;
+    return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip ' + st + '">' + (ed ? 'اتعدّلت' : KIND_LAB[st]) + '</span></div>' +
+      (pubEd === s.id
+        ? '<label class="f">' + (st === 'none' ? 'اكتب التغيير اللي هيتنشر' : 'عدّل الكلام أو ضيف عليه') + '<textarea id="pubTxt" data-in="pubT">' + esc(pubDraft) + '</textarea></label>' + (fl.length ? '<p class="sm mute">الملفات اللي معاها هتفضل زي ما هي.</p>' : '') + '<div class="row"><button class="btn pri" data-act="pubsave" data-s="' + s.id + '">احفظ وانشر</button><button class="btn ghost" data-act="pubcancel">إلغاء</button></div>'
+        : (txt ? '<p style="white-space:pre-line">' + esc(txt) + '</p>' : '<p class="mute">اتسجل إن مفيش جديد.</p>') + attHtml(fl) + '<div class="row"><button class="btn ghost" data-act="pubedit" data-s="' + s.id + '">' + (st === 'none' ? 'ضيف تغيير' : 'عدّل أو ضيف') + '</button></div>') + '</article>';
+  };
+  const pubList = can('pubed') ? S.sessions.filter(s => s.d >= L.addD(T, -L.WIN) && s.d <= T && ['pub', 'none'].includes(stOf(s))).sort(L.byTime).reverse() : [];
   const byNew = (x, y) => (y.d + y.tm).localeCompare(x.d + x.tm);
   const lmsOpen = S.lms.filter(l => l.st === 'new' || l.st === 'contact').sort(byNew), lmsDone = S.lms.filter(l => l.st !== 'new' && l.st !== 'contact').sort(byNew).slice(0, 15);
   const upcoming = S.sessions.filter(s => s.d >= T).sort(L.byTime);
@@ -531,7 +540,8 @@ function vAdmin() {
   else if (at === 'sum') body = ('<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" data-in="sum" style="min-height:240px">' + esc(sumEdit !== null ? sumEdit : summary(thanks)) + '</textarea>' + (sumEdit !== null ? '<p class="sm mute">انت معدّل في الملخص، وتعديلك بيفضل زي ما هو لحد ما ترجّعه. <button class="btn ghost" data-act="sumreset">رجّع الملخص التلقائي</button></p>' : '<p class="sm mute">تقدر تعدّل في الكلام قبل ما تنسخه.</p>') + '<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>') + ('<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg(liveLeaves(), 'admin', null, S.vase.n) + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
   else body = '<p class="sm mute">هنا بس اللي مستنيك، وأول ما تخلّصه يختفي.</p>' +
     (flagHtml || readyHtml || lmsOpen.length || waits.length ? flagHtml + readyHtml + lmsOpen.map(lmsCard).join('') + ((waits.length ? '<h2>مستني تأكيد زميل</h2><p class="sm mute">تقدر تعتمد كلام ليدر واحد على طول من غير ما تستنى التأكيد.</p>' + waits.map(s => { const es = ents(s.id), ch = es.filter(e => e.k === 'change' || e.k === 'add'), e = ch[ch.length - 1] || es[es.length - 1], nm = esc(fn(rep(e.r))); return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip wait">ليدر واحد بس</span></div><p><b>' + nm + ':</b> ' + esc(ch.length ? ch.map(L.etext).join('. ') : 'مفيش جديد') + '</p>' + attHtml(ch.flatMap(x => x.files || [])) + '<div class="row"><button class="btn dk" data-act="okone" data-s="' + s.id + '" data-n="' + (ch.length ? '' : '1') + '">' + (ch.length ? 'اعتمد كلام ' + nm + ' وانشره' : 'اعتمد إن مفيش جديد') + '</button></div><p class="sm mute">أو استنى لحد ما حد من زمايله يأكد.</p></article>'; }).join('') : '')) : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
-    (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '');
+    (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '') +
+    (pubList.length ? '<details class="fold" data-k="pubed"' + det('pubed', pubList.some(s => s.id === pubEd)) + '><summary>اللي اتنشر للدفعة: عدّل أو ضيف <span class="chip">' + pubList.length + '</span></summary>' + pubList.map(pubCard).join('') + '</details>' : '');
   return seg('admin') + strip() + body;
 }
 
@@ -557,8 +567,8 @@ function vBatch() {
     if (w !== lastW && wks.length > 1) { list += '<h2 class="wkh">' + (w === thisWk ? 'الأسبوع ده' : w === L.addD(thisWk, -7) ? 'الأسبوع اللي فات' : 'أسبوع ' + dmon(w)) + '</h2>'; lastW = w; }
     if (s.d !== last) { list += '<h3 class="dayh">' + dfull(s.d) + '</h3>'; last = s.d; }
     list += '<article class="card item' + (L.hits(s, g) ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(s.title) + '</h3><div class="meta">' + ft(s.t) + ' · ' + esc(s.forL) + '</div></div>' + (L.hits(s, g) ? '<span class="chip missing">يخصك</span>' : '') + '</div>' +
-      (s.byAdm ? '<p>' + esc(s.txt) + '</p>' + attHtml(s.files) : (s.items || []).map(e => '<p>' + (e.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + esc(e.t) + '</p>' + attHtml(e.files)).join('')) +
-      '<div class="row thxrow"><p class="sm mute">' + (s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p>' + thxBtn(s.id) + '</div></article>';
+      (s.byAdm ? '<p style="white-space:pre-line">' + esc(s.txt) + '</p>' + attHtml(s.files) : (s.items || []).map(e => '<p>' + (e.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + esc(e.t) + '</p>' + attHtml(e.files)).join('')) +
+      '<div class="row thxrow"><p class="sm mute">' + (s.ed ? 'اتعدّلت بعد النشر' : s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p>' + thxBtn(s.id) + '</div></article>';
   });
   return '<section class="bhero"><h1>اللي اتغير</h1><p class="mute">موديول ' + esc(C().mod) + '، آخر أسبوعين. مفتوحة للدفعة كلها من غير تسجيل.</p>' +
     '<div class="grid2" style="margin-top:12px"><label class="f">جروبك<select data-in="group"><option value="">اختار</option>' + L.ALLG.map(x => '<option' + (g === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' +
@@ -839,13 +849,24 @@ function wire() {
         await run(api.announceUpd(updNote.trim().slice(0, 120)), 'هيوصل للكل تنبيه إن فيه تحديث خلال دقايق'); updNote = ''; break;
       }
       case 'owncancel': ownFor = null; break;
+      case 'pubedit': { const s0 = S.sessions.find(x => x.id === sid); if (!s0 || !can('pubed')) return; pubEd = sid; pubDraft = L.shownText(s0, ents(sid), S.dec[sid]); break; }
+      case 'pubcancel': pubEd = null; break;
+      case 'pubsave': {
+        if (!can('pubed')) return;
+        const v = pubDraft.trim(); if (!v) { toast('اكتب الكلام الأول'); return; }
+        const files = L.shownFiles(ents(sid), S.dec[sid]);
+        pubEd = null; pubDraft = '';
+        await run(api.decide(sid, { none: false, txt: v, files, ed: true }), 'اتعدّلت واتنشرت للدفعة'); break;
+      }
       case 'lmsedit': { const l = S.lms.find(x => x.id === b.dataset.id); if (!l) return; lmsEdit = l.id; lmsDraft = { t: l.t || '', link: l.link || '', recl: l.recl || '' }; break; }
       case 'lmscancel': lmsEdit = null; break;
       case 'lmssave': {
         const id = b.dataset.id, t = lmsDraft.t.trim(), link = lmsDraft.link.trim(), recl = lmsDraft.recl.trim();
         if (!t) { toast('اكتب الكلام الأول'); return; }
         if ((link && !L.safeUrl(link)) || (recl && !L.safeUrl(recl))) { toast('اللينك لازم يبدأ بـ https://'); return; }
-        lmsEdit = null; await run(api.editLms(id, { t, link: L.safeUrl(link), recl: L.safeUrl(recl) }), 'اتحفظ'); break;
+        const was = S.lms.find(x => x.id === id), pubd = was && was.st === 'pub';
+        if (pubd && !can('pubed')) return;
+        lmsEdit = null; await run(api.editLms(id, { t, link: L.safeUrl(link), recl: L.safeUrl(recl), ...(pubd ? { ed: true } : {}) }), pubd ? 'اتعدّلت واتنشرت للدفعة' : 'اتحفظ'); break;
       }
       case 'ownsave': { const v = ownDraft.trim(); if (!v) { toast('اكتب الكلام الأول'); return; } ownFor = null; ownDraft = ''; await run(api.decide(sid, { none: false, txt: v }), 'اتنشر للدفعة'); break; }
       case 'nochange': await run(api.decide(sid, { none: true, txt: '' }), 'اتسجل إن مفيش تغيير'); break;
@@ -922,6 +943,7 @@ function wire() {
     if (k === 'msgt' && msgFor) { msgFor.t = e.target.value; const sb = document.querySelector('[data-act=msgsend]'); if (sb) sb.disabled = !msgFor.t.trim(); }
     if (k === 'updn') updNote = e.target.value;
     if (k === 'ownT') ownDraft = e.target.value;
+    if (k === 'pubT') pubDraft = e.target.value;
     if (k === 'sum') sumEdit = e.target.value;
     if (k === 'bulktxt') bulkTxt = e.target.value;
     if (k === 'leT' || k === 'leL' || k === 'leR') lmsDraft[{ leT: 't', leL: 'link', leR: 'recl' }[k]] = e.target.value;
