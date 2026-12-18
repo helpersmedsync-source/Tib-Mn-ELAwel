@@ -229,8 +229,11 @@ function inbox(r) {
       '<a class="btn ghost" href="https://wa.me/?text=' + encodeURIComponent(waText(m)) + '" target="_blank" rel="noopener">كمّل على واتساب</a></div>') + '</article>';
   }).join('');
 }
+// Extra buttons fold under "المزيد", so each card shows at most two main buttons.
+const moreBox = (k, inner) => inner ? '<details class="more" data-k="more_' + k + '"' + det('more_' + k) + '><summary>المزيد</summary>' + inner + '</details>' : '';
 function taskCard(s, r) {
   const es = ents(s.id), stt = stOf(s), mine = es.some(e => e.r === r.id);
+  let extra = '';
   const others = L.assigned(s, REPS()).filter(x => x.id !== r.id).map(fn);
   const lab = { missing: 'ناقص', wait: mine ? 'مستني تأكيد' : 'محتاج تأكيدك', ready: mine ? 'اتأكد من اتنين' : 'محتاج تأكيدك', hold: mine ? 'مستني الباقي' : 'محتاج تأكيدك', flag: 'عند ' + wA(), pub: 'اتنشر', none: 'مفيش جديد', later: 'جاية' }[stt];
   let act = '';
@@ -239,15 +242,16 @@ function taskCard(s, r) {
     if (stt === 'missing') act = '<div class="row"><button class="btn dk" data-act="none" data-s="' + s.id + '">مفيش جديد</button><button class="btn pri" data-act="open" data-k="change" data-s="' + s.id + '">فيه تغيير</button></div>';
     else if (['wait', 'ready', 'hold'].includes(stt) && !mine) {
       const ch = es.some(e => e.k === 'change' || e.k === 'add');
-      act = ch ? '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، أكد</button><button class="btn" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">كلامي مختلف</button></div>'
+      if (ch) extra = '<div class="row"><button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button></div>';
+      act = ch ? '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، أكد</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">كلامي مختلف</button></div>'
         : '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، مفيش جديد</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">لأ، فيه تغيير</button></div>';
     } else if (mine) {
       const own = L.hard(S.dec[s.id]) ? [] : es.filter(e => e.r === r.id && L.UNDOABLE.includes(e.k));
       const wrote = own.some(e => e.k === 'change' || e.k === 'add' || e.k === 'differ');
       const lab = wrote ? 'عدّل اللي كتبته' : es.some(e => e.k === 'change' || e.k === 'add') && !own.some(e => e.k === 'none') ? 'أكدت بالغلط؟ رجّعها' : 'دوست مفيش جديد بالغلط؟ رجّعها';
-      act = '<p class="done">إنت سجلت دي، شكرا' + (stt === 'wait' ? '. مستنيين حد من زمايلك يأكد' : stt === 'ready' ? '. اتأكدت من اتنين، و' + wA() + ' ممكن يوافقوا أو يستنوا الباقي' : stt === 'hold' ? '. ' + wA() + ' مستنيين باقي زمايلك يأكدوا' : '') + '</p><div class="row">' +
-        '<button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button>' +
-        (own.length ? '<button class="btn ghost" data-act="undonone" data-s="' + s.id + '">' + lab + '</button>' : '') + '</div>';
+      act = '<p class="done">إنت سجلت دي، شكرا' + (stt === 'wait' ? '. مستنيين حد من زمايلك يأكد' : stt === 'ready' ? '. اتأكدت من اتنين، و' + wA() + ' ممكن يوافقوا أو يستنوا الباقي' : stt === 'hold' ? '. ' + wA() + ' مستنيين باقي زمايلك يأكدوا' : '') + '</p>' +
+        (own.length ? '<div class="row"><button class="btn ghost" data-act="undonone" data-s="' + s.id + '">' + lab + '</button></div>' : '');
+      extra = '<div class="row"><button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button></div>';
     }
     else if (stt === 'later') act = '<div class="row"><button class="btn ghost" data-act="open" data-k="change" data-s="' + s.id + '">فيه تغيير؟ سجله من دلوقتي</button></div>';
     else if (stt === 'flag') act = '<p class="sm mute">فيه كلامين مختلفين، و' + wA() + ' هيأكدوا قبل ما تتنشر.</p>';
@@ -255,7 +259,7 @@ function taskCard(s, r) {
   }
   return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + (s.d !== TODAY() ? rel(s.d) + ' · ' : '') + L.forL(s) + ' · ' + ft(s.t) + (s.e ? ' لـ ' + ft(s.e) : '') + ' · ' + esc(s.room) + '</div></div><span class="chip ' + stt + '">' + lab + '</span></div>' +
     (others.length ? '<div class="meta" style="margin-top:6px">معاك فيها: ' + others.map(esc).join('، ') + '</div>' : '') +
-    (es.length ? '<ol class="hist">' + es.map(entryHtml).join('') + '</ol>' : '') + act + form + (form ? '' : msgBtns(s, es, r)) + '</article>';
+    (es.length ? '<ol class="hist">' + es.map(entryHtml).join('') + '</ol>' : '') + act + form + (form ? '' : msgFor && msgFor.s === s.id && !msgFor.mid ? msgBtns(s, es, r) : moreBox(s.id, extra + msgBtns(s, es, r))) + '</article>';
 }
 
 // ---------- tree ----------
@@ -325,13 +329,17 @@ function vRep() {
   let notes = '';
   const pa = p && S.att[p.id + '_' + T];
   if (pa && pa.v === false) notes += '<div class="note">' + esc(fn(p)) + ' ' + gx(p, 'قال إنه مش هيحضر', 'قالت إنها مش هتحضر') + ' النهارده، فالعملي عليك لوحدك. شكرا إنك ' + gx(r, 'مغطي', 'مغطية') + '.</div>';
+  const first = justIn; if (first) dOpen.mytree = true; // the welcome opens the tree once, then it stays as they leave it
   if (justIn) { notes += '<div class="note" style="background:var(--okbg);color:var(--ok)">أهلا بيك في شجرة الدفعة. دي ورقتك، وهتكبر مع كل يوم بتسجل فيه.</div>'; justIn = false; }
   const fl = r.flowers || 0, mine = S.att[r.id + '_' + TMR()];
-  return strip() + '<section class="treecard"><div class="hi">أهلا يا ' + esc(fn(r)) + '</div><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
-    treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p></section>' + notes + inbox(r) +
+  const owedT = today.filter(s => !['pub', 'none'].includes(stOf(s)) || L.owes(stOf(s), ents(s.id), r.id)), doneT = today.filter(s => !owedT.includes(s));
+  const inF = xs => !!openF && xs.some(s => s.id === openF.s);
+  return strip() + '<details class="treecard tmini" data-k="mytree"' + det('mytree', first) + '><summary><svg width="26" height="32" viewBox="-14 -38 28 40" aria-hidden="true"><path d="' + LEAF + '" fill="#5ea63b" stroke="#ff6a3d" stroke-width="2"/></svg><span><b>أهلا يا ' + esc(fn(r)) + '</b><span class="meta">' + (fl ? ' · معاك ' + (fl > 1 ? fl + ' ورد' : 'وردة') + ' شكر' : ' · ورقتك بتكبر كل يوم بتسجل فيه') + '</span></span><span class="sm mute tsee">الشجرة</span></summary><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
+    treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p></details>' + notes + inbox(r) +
     '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2><p class="sm mute">' + dfull(T) + '</p>' +
-    (today.length ? today.map(s => taskCard(s, r)).join('') : '<div class="card mute">مفيش حاجة عليك النهارده.</div>') +
-    (myWk.length ? '<h2>باقي حصصك الأسبوع ده' + (myLeft ? ' <span class="chip missing">فاضل ' + myLeft + '</span>' : '') + '</h2><p class="sm mute">ضيف ملاحظة أو تغيير على أي حصة ليك، سواء فاتت أو جاية.</p><div id="mywk">' + myWk.map(s => taskCard(s, r)).join('') + '</div>' : '') +
+    (owedT.length ? owedT.map(s => taskCard(s, r)).join('') : '<div class="card mute">' + (today.length ? 'خلصت كل اللي عليك النهارده، شكرا.' : 'مفيش حاجة عليك النهارده.') + '</div>') +
+    (doneT.length ? '<details class="fold" data-k="donet"' + det('donet', inF(doneT)) + '><summary>خلصت النهارده <span class="chip pub">' + doneT.length + '</span></summary>' + doneT.map(s => taskCard(s, r)).join('') + '</details>' : '') +
+    (myWk.length ? '<details class="fold" data-k="mywk"' + det('mywk', myLeft > 0 || inF(myWk)) + '><summary>باقي حصصك الأسبوع ده' + (myLeft ? ' <span class="chip missing">فاضل ' + myLeft + '</span>' : ' <span class="chip">' + myWk.length + '</span>') + '</summary><p class="sm mute">ضيف ملاحظة أو تغيير على أي حصة ليك، سواء فاتت أو جاية.</p><div id="mywk">' + myWk.map(s => taskCard(s, r)).join('') + '</div></details>' : '') +
     (restWk.length ? '<details data-k="restwk"' + det('restwk', openF && restWk.some(s => s.id === openF.s)) + ' style="margin-top:14px"><summary><b>حصص باقي الدفعة الأسبوع ده (' + restWk.length + ')</b><span class="sm mute"> · لو عرفت تغيير في حصة مش بتاعتك، سجله هنا</span></summary>' + restWk.map(s => taskCard(s, r)).join('') + '</details>' : '') +
     (openF && openF.k === 'lms' ? formHtml('lms') : '<div class="row"><button class="btn ghost" data-act="open" data-k="lms">محاضرة أونلاين، تسجيل، أو حاجة على الـ LMS؟ ضيفها</button></div>') +
     (!busyTmr ? '' : '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>') + pushCard();
@@ -398,6 +406,9 @@ function flashHtml() {
     : 'أهلا يا ' + flash.name + '، ده دخولك على ' + C().app + ':\n' + link() + '\nدوس "أنا من ' + wA() + '"، اسم الدخول: ' + flash.user + '\nوالكود: ' + flash.code;
   return '<div class="card" style="border-color:var(--acc)"><div class="th"><h3>الكود بتاع ' + esc(flash.name) + ': <span dir="ltr" style="letter-spacing:4px">' + esc(flash.code) + '</span></h3><button class="btn ghost" data-act="flashx" aria-label="قفل">×</button></div><textarea id="flashTxt" readonly style="min-height:120px;margin-top:8px">' + esc(msg) + '</textarea><div class="row"><button class="btn pri" data-act="copyflash">انسخ الرسالة</button></div><p class="sm mute">ابعتهاله على الواتساب. الكود ده للدخول بس، ولو ضاع اعمله كود جديد.</p></div>';
 }
+// Which admin tab is open; the phone remembers it.
+let aTab = null, addOpen = false;
+const curTab = () => aTab || (aTab = LS.get('atab') || 'dec');
 let sel = null, drag = null, justDragged = false, pop = null, delArm = null;
 function vTeam() {
   const live = REPS(), free = L.ALLG.filter(g => !live.some(r => r.g === g));
@@ -485,29 +496,26 @@ function vAdmin() {
         : '<div class="row"><button class="btn" data-act="own" data-s="' + s.id + '">أكتب الصح بنفسي</button><button class="btn" data-act="nochange" data-s="' + s.id + '">مفيش تغيير</button></div>') + '</article>';
   }).join('');
   const lmsLab = { new: 'جديد', contact: 'هنكلم الدكتور', pub: 'اتنشر للدفعة', seen: 'اتشاف' };
-  const lmsHtml = S.lms.slice().sort((a, b) => (a.st === 'new' ? 0 : 1) - (b.st === 'new' ? 0 : 1) || (b.d + b.tm).localeCompare(a.d + a.tm)).slice(0, 15).map(l => {
+  const lmsCard = l => {
     const ad = S.admins.find(a => a.id === l.r), r = ad ? { name: ad.name, g: wA().replace(/^ال/, '') } : rep(l.r);
     return '<article class="card"><div class="th"><div><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">من ' + esc(fn(r)) + ' (' + esc(r.g) + ') · ' + rel(l.d) + ' ' + ft(l.tm) + '</div></div><span class="chip ' + (l.st === 'new' ? 'flag' : l.st === 'pub' ? 'pub' : l.st === 'contact' ? 'wait' : 'none') + '">' + lmsLab[l.st] + '</span></div>' +
       (lmsEdit === l.id
         ? '<label class="f">الكلام<textarea id="leT" data-in="leT">' + esc(lmsDraft.t) + '</textarea></label><label class="f">لينك المحاضرة<input type="url" dir="ltr" id="leL" data-in="leL" value="' + esc(lmsDraft.link) + '"></label><label class="f">لينك التسجيل<input type="url" dir="ltr" id="leR" data-in="leR" value="' + esc(lmsDraft.recl) + '"></label><div class="row"><button class="btn pri" data-act="lmssave" data-id="' + l.id + '">احفظ</button><button class="btn ghost" data-act="lmscancel">إلغاء</button></div>'
         : '<p>' + esc(l.t) + '</p>' + linksHtml(l) + attHtml(l.files) + '<div class="row"><button class="btn ghost" data-act="lmsedit" data-id="' + l.id + '">عدّل</button></div>') +
       (lmsEdit === l.id ? '' : l.st === 'new' || l.st === 'contact' ? '<div class="row"><button class="btn dk" data-act="lms" data-id="' + l.id + '" data-v="pub">انشرها للدفعة</button>' + (l.st === 'new' ? '<button class="btn" data-act="lms" data-id="' + l.id + '" data-v="contact">هنكلم الدكتور</button>' : '') + '<button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">مش محتاجة حاجة</button></div>' : l.st === 'pub' ? '<div class="row"><button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">شيلها من صفحة الدفعة</button></div>' : '') + '</article>';
-  }).join('');
+  };
+  const byNew = (x, y) => (y.d + y.tm).localeCompare(x.d + x.tm);
+  const lmsOpen = S.lms.filter(l => l.st === 'new' || l.st === 'contact').sort(byNew), lmsDone = S.lms.filter(l => l.st !== 'new' && l.st !== 'contact').sort(byNew).slice(0, 15);
   const upcoming = S.sessions.filter(s => s.d >= T).sort(L.byTime);
   const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
-  return seg('admin') + '<h1>لوحة ' + wA() + '</h1><p class="mute">أهلا يا ' + esc((meAdm() || {}).name || '') + '. كل اللي محتاجه منك هنا، في دقيقة.</p>' +
-    '<div class="kpis"><div class="k1"><b>' + (flags.length + lmsNew.length + readies.filter(s => stOf(s) === 'ready').length) + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>' +
-    (pushOn() ? '' : pushCard(true)) +
-    '<h2>شجرة الدفعة</h2><div class="treecard">' + strip() + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>' +
-    '<h2>محتاج قرارك</h2>' + (flagHtml || readyHtml ? flagHtml + readyHtml : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
-    '<h2>محاضرات ومن الـ LMS</h2>' + (lmsHtml || '<div class="card mute">مفيش حاجة لسه.</div>') +
-    '<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" data-in="sum" style="min-height:240px">' + esc(sumEdit !== null ? sumEdit : summary(thanks)) + '</textarea>' + (sumEdit !== null ? '<p class="sm mute">انت معدّل في الملخص، وتعديلك بيفضل زي ما هو لحد ما ترجّعه. <button class="btn ghost" data-act="sumreset">رجّع الملخص التلقائي</button></p>' : '<p class="sm mute">تقدر تعدّل في الكلام قبل ما تنسخه.</p>') + '<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>' +
-    (waits.length ? '<h2>مستني تأكيد زميل</h2>' + waits.map(s => { const e = ents(s.id)[0]; return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + ' · ' + esc(fn(rep(e.r))) + ': ' + esc(L.etext(e) || 'مفيش جديد') + '</div></div><span class="chip wait">واحد بس</span></div>' + (e.k === 'change' ? '<div class="row"><button class="btn" data-act="pubone" data-s="' + s.id + '">انشرها كده</button></div>' : '') + '</article>'; }).join('') : '') +
-    '<h2>تغطية النهارده</h2><div class="card">' + (today.length ? '<ul class="list">' + today.map(s => { const t = stOf(s); return '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + ft(s.t) + ' · ' + L.forL(s) + '</span></span><span class="chip ' + t + '">' + KIND_LAB[t] + '</span></li>'; }).join('') + '</ul>' : '<p class="mute">مفيش حصص في الجدول النهارده.</p>') + '</div>' +
-    (abs.length ? '<h2>غياب بكرة</h2><div class="card">' + abs.map(r => esc(r.name) + ' (' + esc(r.g) + ')').join('، ') + '.</div>' : '') +
-    '<h2>الجدول</h2><div class="card"><p class="sm mute">أي حصة هنا بتتوزع لوحدها على ' + wRs() + ' المسؤولين عنها.</p>' +
-    (upcoming.length ? '<ul class="list">' + upcoming.map(s => '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + rel(s.d) + ' · ' + ft(s.t) + ' · ' + L.forL(s) + ' · ' + esc(s.room) + '</span></span><button class="btn ghost" data-act="delS" data-s="' + s.id + '"' + (delArm === s.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === s.id ? 'متأكد؟' : 'شيل') + '</button></li>').join('') + '</ul>' : '<p class="mute">مفيش حصص جاية في الجدول.</p>') +
-    '<h3 style="margin-top:14px">ضيف حصة</h3><div class="grid2">' +
+  const at = curTab(), decN = flags.length + readies.filter(s => stOf(s) === 'ready').length + lmsNew.length;
+  const tabs = [['dec', 'قراراتك', decN], ['today', 'النهارده', miss], ['sched', 'الجدول'], ['sum', 'الملخص']];
+  const bar = '<div class="tabs" role="tablist">' + tabs.map(([k, l, n]) => '<button class="tab" role="tab" data-act="atab" data-t="' + k + '" aria-selected="' + (k === at) + '">' + l + (n ? '<span class="cnt">' + n + '</span>' : '') + '</button>').join('') + '</div>';
+  let body;
+  if (at === 'today') body = ('<div class="kpis"><div class="k1"><b>' + (flags.length + lmsNew.length + readies.filter(s => stOf(s) === 'ready').length) + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>') + (pushOn() ? '' : pushCard(true)) + ('<h2>تغطية النهارده</h2><div class="card">' + (today.length ? '<ul class="list">' + today.map(s => { const t = stOf(s); return '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + ft(s.t) + ' · ' + L.forL(s) + '</span></span><span class="chip ' + t + '">' + KIND_LAB[t] + '</span></li>'; }).join('') + '</ul>' : '<p class="mute">مفيش حصص في الجدول النهارده.</p>') + '</div>' +
+    (abs.length ? '<h2>غياب بكرة</h2><div class="card">' + abs.map(r => esc(r.name) + ' (' + esc(r.g) + ')').join('، ') + '.</div>' : ''));
+  else if (at === 'sched') body = '<div class="row" style="margin-top:0"><button class="btn ' + (addOpen ? 'ghost' : 'pri') + '" data-act="addopen">' + (addOpen ? 'اقفل الإضافة' : '＋ ضيف حصة أو جدول') + '</button></div>' +
+    (addOpen || bulkOpen || ocrBusy || ocrNote ? '<div class="card">' + ('<h3 style="margin-top:14px">ضيف حصة</h3><div class="grid2">' +
     '<label class="f">المادة<select id="aS">' + L.SUBJ.slice(0, -1).map(x => '<option>' + x + '</option>').join('') + '</select></label>' +
     '<label class="f">النوع<select id="aT"><option value="lec">محاضرة</option><option value="lab">عملي</option><option value="gd">GD</option></select></label>' +
     '<label class="f">اليوم<input type="date" id="aD" value="' + TMR() + '"></label>' +
@@ -516,8 +524,13 @@ function vAdmin() {
     '<label class="f">المكان<input type="text" id="aR" placeholder="Buss.111"></label></div><div class="row"><button class="btn dk" data-act="addS">ضيف</button></div>' +
     '<details data-k="bulk" style="margin-top:12px"' + det('bulk', bulkOpen) + '><summary>ضيف جدول أسبوع كامل، من صورة أو نص</summary>' +
     '<div class="row"><label class="file">' + (ocrBusy ? esc(ocrBusy) : 'ارفع صورة الجدول') + '<input type="file" accept="image/*" data-in="schedphoto"' + (ocrBusy ? ' disabled' : '') + '></label></div>' +
-    (ocrNote ? '<p class="sm" style="background:var(--okbg);padding:8px 10px;border-radius:10px">' + ocrNote + '</p>' : '') + '<p class="sm mute">أو اكتب/الصق بنفسك: سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5)، المكان.</p><textarea id="bulk" data-in="bulktxt" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111">' + esc(bulkTxt) + '</textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>' +
-    '<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>' + (pushOn() ? pushCard(true) : '');
+    (ocrNote ? '<p class="sm" style="background:var(--okbg);padding:8px 10px;border-radius:10px">' + ocrNote + '</p>' : '') + '<p class="sm mute">أو اكتب/الصق بنفسك: سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5)، المكان.</p><textarea id="bulk" data-in="bulktxt" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111">' + esc(bulkTxt) + '</textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>') + '</div>' : '') + ('<h2>الجدول</h2><div class="card"><p class="sm mute">أي حصة هنا بتتوزع لوحدها على ' + wRs() + ' المسؤولين عنها.</p>' +
+    (upcoming.length ? '<ul class="list">' + upcoming.map(s => '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + rel(s.d) + ' · ' + ft(s.t) + ' · ' + L.forL(s) + ' · ' + esc(s.room) + '</span></span><button class="btn ghost" data-act="delS" data-s="' + s.id + '"' + (delArm === s.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === s.id ? 'متأكد؟' : 'شيل') + '</button></li>').join('') + '</ul>' : '<p class="mute">مفيش حصص جاية في الجدول.</p>'));
+  else if (at === 'sum') body = ('<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" data-in="sum" style="min-height:240px">' + esc(sumEdit !== null ? sumEdit : summary(thanks)) + '</textarea>' + (sumEdit !== null ? '<p class="sm mute">انت معدّل في الملخص، وتعديلك بيفضل زي ما هو لحد ما ترجّعه. <button class="btn ghost" data-act="sumreset">رجّع الملخص التلقائي</button></p>' : '<p class="sm mute">تقدر تعدّل في الكلام قبل ما تنسخه.</p>') + '<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>') + ('<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
+  else body = '<p class="sm mute">هنا بس اللي مستنيك، وأول ما تخلّصه يختفي.</p>' +
+    (flagHtml || readyHtml || lmsOpen.length || waits.length ? flagHtml + readyHtml + lmsOpen.map(lmsCard).join('') + ((waits.length ? '<h2>مستني تأكيد زميل</h2>' + waits.map(s => { const e = ents(s.id)[0]; return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + ' · ' + esc(fn(rep(e.r))) + ': ' + esc(L.etext(e) || 'مفيش جديد') + '</div></div><span class="chip wait">واحد بس</span></div>' + (e.k === 'change' ? '<div class="row"><button class="btn" data-act="pubone" data-s="' + s.id + '">انشرها كده</button></div>' : '') + '</article>'; }).join('') : '')) : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
+    (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '');
+  return seg('admin') + strip() + bar + body;
 }
 
 // ---------- open batch page ----------
@@ -741,6 +754,8 @@ function wire() {
       }
       case 'flashx': flash = null; break;
       case 'sumreset': sumEdit = null; break;
+      case 'atab': aTab = b.dataset.t; LS.set('atab', aTab); window.scrollTo(0, 0); break;
+      case 'addopen': addOpen = !addOpen; break;
       case 'addS': {
         const w = document.getElementById('aW').value, d = document.getElementById('aD').value || TMR(), h = document.getElementById('aH').value || '08:30';
         const [hh, mm] = h.split(':').map(Number); const e2 = String(Math.min(23, hh + 2)).padStart(2, '0') + ':' + String(mm).padStart(2, '0');

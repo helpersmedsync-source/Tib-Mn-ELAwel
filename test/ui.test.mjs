@@ -40,7 +40,7 @@ console.log('First open');
 await until(() => text().includes('لأول مرة'), 'setup screen shows when no owner');
 $('#sN').value = 'Med'; $('#sU').value = 'med'; $('#sC').value = '123456'; $('#sC2').value = '123456';
 click('[data-act=setup]');
-await until(() => !!api.uid() && text().includes('CVS'), 'owner lands on the admin board', 15000);
+await until(() => !!api.uid() && !!$('[data-act=atab]'), 'owner lands on the admin board', 15000);
 show('admin');
 go('#team'); await until(() => text().includes('توزيع'), 'team screen lists placeholder reps'); show('team');
 go('#settings'); await until(() => text().includes('اسم'), 'settings screen'); show('settings');
@@ -66,7 +66,9 @@ console.log('Owner edits a posted lecture note');
 }
 
 console.log('Owner edits the week summary');
-{ await until(() => !!$('#sum'), 'the week summary is on the admin board');
+{ ok2(!!$('[data-act=atab][data-t=dec]') && !$('#sum'), 'the admin board opens on the decisions tab, without the summary');
+  click('[data-act=atab][data-t=sum]');
+  await until(() => !!$('#sum'), 'the week summary is on the summary tab');
   const sm = () => $('#sum');
   ok2(!sm().readOnly, 'the summary can be edited');
   sm().value = 'ملخص معدّل بإيدي\nسطر تاني'; sm().dispatchEvent(new W.Event('input', { bubbles: true }));
@@ -76,6 +78,9 @@ console.log('Owner edits the week summary');
   ok2(!sm().value.startsWith('ملخص معدّل بإيدي') && !$('[data-act=sumreset]'), 'reset brings back the automatic summary');
 }
 
+click('[data-act=atab][data-t=today]'); await sleep(100); ok2(!!$('.kpis') && !$('#sum'), 'the today tab shows the counts and today\'s sessions');
+click('[data-act=atab][data-t=sched]'); await sleep(100); ok2(!$('#aS'), 'the add-session form waits behind its button');
+click('[data-act=addopen]'); await sleep(100); ok2(!!$('#aS') && !!$('[data-act=addS]'), 'the button opens the add-session form');
 console.log('Add an admin and a rep code from the screens');
 go('#settings'); await sleep(300);
 const reps = (await import('firebase/firestore')).getDocs;
@@ -93,6 +98,7 @@ await until(() => api.uid() && ui._S.me && ui._S.me.role === 'rep' && ui._S.load
 await sleep(500); show('rep');
 const acts = [...W.document.querySelectorAll('#app [data-act]')].map(b => b.dataset.act);
 console.log('       rep buttons: ' + [...new Set(acts)].join(' '));
+ok2(!!$('details[data-k=mytree] summary') && $('details[data-k=mytree] summary').textContent.includes('أهلا'), "the leader's tree folds into one line");
 const nb = $('[data-act=none]'); const before = ui._S.entries.length; click('[data-act=none]');
 await until(() => ui._S.entries.length === before + 1, 'rep taps "no change" and it is saved');
 { const sidU = nb.dataset.s; await until(() => !!$('[data-act=undonone][data-s="' + sidU + '"]'), 'rep sees a button to take back the "no change"');
