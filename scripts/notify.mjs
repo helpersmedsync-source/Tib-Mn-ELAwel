@@ -26,8 +26,9 @@ const phonesOf = (members, push, ok) => Object.entries(members).filter(([uid, m]
 
 // Notes about logged sessions. fresh = entries that came in since the last run; entries = everything live on those sessions.
 // Pure, so the test can check it without sending anything.
-export function planEntries({ today, fresh, entries, sessions, dec, reps, members, push }) {
-  const live = reps.filter(r => !r.off), rep = id => reps.find(r => r.id === id);
+export function planEntries({ today, fresh, entries, sessions, dec, reps, members, push, admins = [] }) {
+  // An admin with the leaders' screen switch can log too; their entries carry the admin's id.
+  const live = reps.filter(r => !r.off), rep = id => reps.find(r => r.id === id) || admins.find(a => a.id === id);
   const out = [];
   const yday = L.addD(today, -1);
   for (const s of sessions) {
@@ -105,7 +106,7 @@ async function main() {
 
   const byId = async col => Object.fromEntries((await db.collection(col).get()).docs.map(d => [d.id, d.data()]));
   const members = await byId('members'), push = await byId('push');
-  const reps = await all(db.collection('reps'));
+  const reps = await all(db.collection('reps')), admins = await all(db.collection('admins'));
   const out = [];
   if (freshRaw.length) {
     const sids = [...new Set(freshRaw.map(e => e.s).filter(Boolean))];
@@ -113,7 +114,7 @@ async function main() {
     for (const id of sids) { const d = await db.doc('sessions/' + id).get(); if (d.exists) sessions.push({ id, ...d.data() }); const x = await db.doc('dec/' + id).get(); if (x.exists) dec[id] = x.data(); }
     for (let i = 0; i < sids.length; i += 30) raw.push(...await all(db.collection('entries').where('s', 'in', sids.slice(i, i + 30))));
     const entries = L.liveEntries(raw);
-    out.push(...planEntries({ today: now.day, fresh: freshRaw, entries, sessions, dec, reps, members, push }));
+    out.push(...planEntries({ today: now.day, fresh: freshRaw, entries, sessions, dec, reps, members, push, admins }));
   }
   out.push(...planMsgs({ msgs, reps, members, push }));
   if (newUpd) out.push(...planUpd({ upd: { ...upd, v: ms(upd.at) }, members, push }));

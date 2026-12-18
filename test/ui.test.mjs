@@ -86,6 +86,18 @@ console.log('Owner edits the week summary');
 click('[data-act=atab][data-t=today]'); await sleep(100); ok2(!!$('.kpis') && !$('#sum'), 'the today tab shows the counts and today\'s sessions');
 click('[data-act=atab][data-t=sched]'); await sleep(100); ok2(!$('#aS'), 'the add-session form waits behind its button');
 click('[data-act=addopen]'); await sleep(100); ok2(!!$('#aS') && !!$('[data-act=addS]'), 'the button opens the add-session form');
+console.log("Owner opens the leaders' screen");
+{ go('#admin'); await sleep(150); ok2(!!$('.seg a[href="#rep"]'), "the owner sees a link to the leaders' screen");
+  go('#rep'); await until(() => !!$('select[data-in=leadas]'), "the leaders' screen opens with a pick of whose screen");
+  ok2(!$('[data-act=pet]') && !$('[data-act=att]') && !$('[data-act=msgopen]'), 'no pet, attendance or messages for the admin there');
+  const nb = $('#app [data-act=none]');
+  if (nb) { const sid = nb.dataset.s; nb.dispatchEvent(new W.MouseEvent('click', { bubbles: true }));
+    await until(() => ui._S.entries.some(e => e.s === sid && e.r === ui._S.me.id && e.k === 'none'), "what the owner taps is recorded in the owner's own name");
+    await until(() => !!$('#app [data-act=okone][data-s="' + sid + '"]') || !!$('#app [data-act=undonone][data-s="' + sid + '"]'), 'the card shows it as the owner\'s and offers to approve');
+    await sleep(900); click('#app [data-act=undonone][data-s="' + sid + '"]');
+    await until(() => !ui._S.entries.some(e => e.s === sid && e.r === ui._S.me.id), 'the owner can take it back'); click('#app [data-act=cancel]'); }
+  else console.log('       (no open session on that screen to tap)');
+  go('#admin'); await sleep(200); }
 console.log('Add an admin and a rep code from the screens');
 go('#settings'); await sleep(300);
 const reps = (await import('firebase/firestore')).getDocs;

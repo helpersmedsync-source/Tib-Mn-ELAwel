@@ -23,7 +23,7 @@ const wA = () => 'ال' + C().adm;
 const wT = () => 'ال' + C().ta;
 const lA = () => (/^ل/.test(C().adm) ? 'ل' : 'لل') + C().adm;
 const REPS = () => S.reps.filter(r => !r.off);
-const rep = id => S.reps.find(r => r.id === id) || { id, name: 'حد اتشال', g: '-', f: 0 };
+const rep = id => S.reps.find(r => r.id === id) || (a => a ? { id, name: a.name, g: wA().replace(/^ال/, ''), f: 0, adm: true } : null)(S.admins.find(a => a.id === id)) || { id, name: 'حد اتشال', g: '-', f: 0 };
 const mate = r => REPS().find(x => L.taOf(x.g) === L.taOf(r.g) && x.id !== r.id) || null;
 const isAdm = () => !!S.me && (S.me.role === 'owner' || S.me.role === 'admin');
 const isOwner = () => !!S.me && S.me.role === 'owner';
@@ -31,7 +31,7 @@ const meAdm = () => isAdm() ? S.admins.find(a => a.id === S.me.id) : null;
 const meRep = () => S.me && S.me.role === 'rep' ? S.reps.find(r => r.id === S.me.id && !r.off) : null;
 const can = k => { if (isOwner()) return true; const a = meAdm(); return !!(a && a.perms && a.perms[k]); };
 // Settings switches the owner can give each admin. 'names' is the older switch that covered all three kinds of names.
-const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث']];
+const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم']];
 const canN = k => can(k) || can('names');
 const canSet = () => isOwner() || ['app', 'module', 'upd'].some(can) || ['roles', 'anames', 'tan'].some(canN);
 const ents = id => S.entries.filter(e => e.s === id).sort(L.byTime);
@@ -214,6 +214,7 @@ function msgForm(to) {
     '<p class="sm mute">هيوصله تنبيه على الموبايل خلال دقايق، ويقدر يكمّل معاك على واتساب.</p></div>';
 }
 function msgBtns(s, es, r) {
+  if (prevMode) return '';
   if (msgFor && msgFor.s === s.id && !msgFor.mid) return msgForm(msgFor.to);
   const ids = [...new Set(es.map(e => e.r))].filter(id => id !== r.id && S.reps.some(x => x.id === id));
   if (!ids.length) return '';
@@ -233,7 +234,7 @@ function inbox(r) {
 // Extra buttons fold under "المزيد", so each card shows at most two main buttons.
 const moreBox = (k, inner) => inner ? '<details class="more" data-k="more_' + k + '"' + det('more_' + k) + '><summary>المزيد</summary>' + inner + '</details>' : '';
 function taskCard(s, r) {
-  const es = ents(s.id), stt = stOf(s), mine = es.some(e => e.r === r.id);
+  const me = actorId || r.id, es = ents(s.id), stt = stOf(s), mine = es.some(e => e.r === me);
   let extra = '';
   const others = L.assigned(s, REPS()).filter(x => x.id !== r.id).map(fn);
   const lab = { missing: 'ناقص', wait: mine ? 'مستني تأكيد' : 'محتاج تأكيدك', ready: mine ? 'اتأكد من اتنين' : 'محتاج تأكيدك', hold: mine ? 'مستني الباقي' : 'محتاج تأكيدك', flag: 'عند ' + wA(), pub: 'اتنشر', none: 'مفيش جديد', later: 'جاية' }[stt];
@@ -247,7 +248,7 @@ function taskCard(s, r) {
       act = ch ? '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، أكد</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">كلامي مختلف</button></div>'
         : '<div class="row"><button class="btn dk" data-act="confirm" data-s="' + s.id + '">تمام، مفيش جديد</button><button class="btn" data-act="open" data-k="differ" data-s="' + s.id + '">لأ، فيه تغيير</button></div>';
     } else if (mine) {
-      const own = L.hard(S.dec[s.id]) ? [] : es.filter(e => e.r === r.id && L.UNDOABLE.includes(e.k));
+      const own = L.hard(S.dec[s.id]) ? [] : es.filter(e => e.r === me && L.UNDOABLE.includes(e.k));
       const wrote = own.some(e => e.k === 'change' || e.k === 'add' || e.k === 'differ');
       const lab = wrote ? 'عدّل اللي كتبته' : es.some(e => e.k === 'change' || e.k === 'add') && !own.some(e => e.k === 'none') ? 'أكدت بالغلط؟ رجّعها' : 'دوست مفيش جديد بالغلط؟ رجّعها';
       act = '<p class="done">إنت سجلت دي، شكرا' + (stt === 'wait' ? '. مستنيين حد من زمايلك يأكد' : stt === 'ready' ? '. اتأكدت من اتنين، و' + wA() + ' ممكن يوافقوا أو يستنوا الباقي' : stt === 'hold' ? '. ' + wA() + ' مستنيين باقي زمايلك يأكدوا' : '') + '</p>' +
@@ -258,6 +259,7 @@ function taskCard(s, r) {
     else if (stt === 'flag') act = '<p class="sm mute">فيه كلامين مختلفين، و' + wA() + ' هيأكدوا قبل ما تتنشر.</p>';
     else if (stt === 'pub' || stt === 'none') act = '<p class="done">' + (stt === 'pub' ? 'اتنشرت للدفعة' : 'اتأكد إن مفيش جديد') + '</p><div class="row"><button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button></div>';
   }
+  if (prevMode && !form && ['wait', 'ready', 'hold'].includes(stt)) { const ch = es.some(e => e.k === 'change' || e.k === 'add'); act += '<div class="row"><button class="btn pri" data-act="okone" data-s="' + s.id + '" data-n="' + (ch ? '' : '1') + '">' + (ch ? 'اعتمدها وانشرها' : 'اعتمد إن مفيش جديد') + '</button></div>'; }
   return '<article class="card st ' + stt + '"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + (s.d !== TODAY() ? rel(s.d) + ' · ' : '') + L.forL(s) + ' · ' + ft(s.t) + (s.e ? ' لـ ' + ft(s.e) : '') + ' · ' + esc(s.room) + '</div></div><span class="chip ' + stt + '">' + lab + '</span></div>' +
     (others.length ? '<div class="meta" style="margin-top:6px">معاك فيها: ' + others.map(esc).join('، ') + '</div>' : '') +
     (es.length ? '<ol class="hist">' + es.map(entryHtml).join('') + '</ol>' : '') + act + form + (form ? '' : msgFor && msgFor.s === s.id && !msgFor.mid ? msgBtns(s, es, r) : moreBox(s.id, extra + msgBtns(s, es, r))) + '</article>';
@@ -298,8 +300,8 @@ const dday = x => x.e ? L.parse(x.d).getDate() + ' و' + dmon(x.e) : dmon(x.d);
 const dOpen = {};
 const det = (k, def) => ((k in dOpen ? dOpen[k] : false) || def) ? ' open' : '';
 let justIn = false;
-function vRep() {
-  const r = meRep();
+function vRep(asR) {
+  const pv = !!asR, r = asR || meRep();
   if (!r) return '<div class="card"><h3>حسابك مش متفعل دلوقتي</h3><p class="mute">كلم ' + wA() + ' يعملولك كود جديد.</p><div class="row"><button class="btn" data-act="out">خروج</button></div></div>';
   const p = mate(r), T = TODAY();
   const mineS = s => L.assigned(s, REPS()).some(x => x.id === r.id);
@@ -308,20 +310,21 @@ function vRep() {
   const wk = L.addD(T, -((L.parse(T).getDay() + 1) % 7)), wkEnd = L.addD(wk, 6);
   const inWk = S.sessions.filter(s => s.d >= wk && s.d <= wkEnd && s.d !== T).sort(L.byTime);
   const myWk = inWk.filter(mineS), restWk = inWk.filter(s => !mineS(s));
-  const myLeft = myWk.filter(s => s.d < T && L.owes(stOf(s), ents(s.id), r.id)).length;
+  const who = pv ? actorId : r.id;
+  const myLeft = myWk.filter(s => s.d < T && L.owes(stOf(s), ents(s.id), who)).length;
   const busyTmr = S.sessions.some(s => s.d === TMR() && mineS(s));
-  const left = today.filter(s => L.owes(stOf(s), ents(s.id), r.id)).length;
-  dCnt = { rep: left };
+  const left = today.filter(s => L.owes(stOf(s), ents(s.id), who)).length;
+  if (!pv) dCnt = { rep: left };
   let notes = '';
   const pa = p && S.att[p.id + '_' + T];
   if (pa && pa.v === false) notes += '<div class="note">' + esc(fn(p)) + ' ' + gx(p, 'قال إنه مش هيحضر', 'قالت إنها مش هتحضر') + ' النهارده، فالعملي عليك لوحدك. شكرا إنك ' + gx(r, 'مغطي', 'مغطية') + '.</div>';
-  const first = justIn; if (first) dOpen.mytree = true; // the welcome opens the tree once, then it stays as they leave it
-  if (justIn) { notes += '<div class="note" style="background:var(--okbg);color:var(--ok)">أهلا بيك في شجرة الدفعة. دي ورقتك، وهتكبر مع كل يوم بتسجل فيه.</div>'; justIn = false; }
+  const first = !pv && justIn; if (first) dOpen.mytree = true; // the welcome opens the tree once, then it stays as they leave it
+  if (first) { notes += '<div class="note" style="background:var(--okbg);color:var(--ok)">أهلا بيك في شجرة الدفعة. دي ورقتك، وهتكبر مع كل يوم بتسجل فيه.</div>'; justIn = false; }
   const fl = r.flowers || 0, mine = S.att[r.id + '_' + TMR()];
-  const owedT = today.filter(s => !['pub', 'none'].includes(stOf(s)) || L.owes(stOf(s), ents(s.id), r.id)), doneT = today.filter(s => !owedT.includes(s));
+  const owedT = today.filter(s => !['pub', 'none'].includes(stOf(s)) || L.owes(stOf(s), ents(s.id), who)), doneT = today.filter(s => !owedT.includes(s));
   const inF = xs => !!openF && xs.some(s => s.id === openF.s);
-  return strip() + '<details class="treecard tmini" data-k="mytree"' + det('mytree', first) + '><summary><svg width="26" height="32" viewBox="-14 -40 28 42" aria-hidden="true">' + leafMini('#5ea63b', '#ff6a3d') + '</svg><span><b>أهلا يا ' + esc(fn(r)) + '</b><span class="meta">' + (fl ? ' · معاك ' + (fl > 1 ? fl + ' ورد' : 'وردة') + ' شكر' : ' · ورقتك بتكبر كل يوم بتسجل فيه') + '</span></span><span class="sm mute tsee">الشجرة</span></summary><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
-    treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p>' + petPick(r) + '</details>' + notes + inbox(r) +
+  return strip() + (pv ? notes : '<details class="treecard tmini" data-k="mytree"' + det('mytree', first) + '><summary><svg width="26" height="32" viewBox="-14 -40 28 42" aria-hidden="true">' + leafMini('#5ea63b', '#ff6a3d') + '</svg><span><b>أهلا يا ' + esc(fn(r)) + '</b><span class="meta">' + (fl ? ' · معاك ' + (fl > 1 ? fl + ' ورد' : 'وردة') + ' شكر' : ' · ورقتك بتكبر كل يوم بتسجل فيه') + '</span></span><span class="sm mute tsee">الشجرة</span></summary><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
+    treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p>' + petPick(r) + '</details>' + notes + inbox(r)) +
     '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2>' +
     (today.length ? '<div class="prog" role="progressbar" aria-label="اللي خلص من مهام النهارده" aria-valuemin="0" aria-valuemax="' + today.length + '" aria-valuenow="' + (today.length - left) + '"><i style="width:' + Math.round(100 * (today.length - left) / today.length) + '%"></i></div><p class="sm mute">خلصت ' + (today.length - left) + ' من ' + today.length + '</p>' : '') +
     (owedT.length ? owedT.map(s => taskCard(s, r)).join('') : '<div class="card mute">' + (today.length ? 'خلصت كل اللي عليك النهارده، شكرا.' : 'مفيش حاجة عليك النهارده.') + '</div>') +
@@ -329,7 +332,16 @@ function vRep() {
     (myWk.length ? '<details class="fold" data-k="mywk"' + det('mywk', myLeft > 0 || inF(myWk)) + '><summary>باقي حصصك الأسبوع ده' + (myLeft ? ' <span class="chip missing">فاضل ' + myLeft + '</span>' : ' <span class="chip">' + myWk.length + '</span>') + '</summary><p class="sm mute">ضيف ملاحظة أو تغيير على أي حصة ليك، سواء فاتت أو جاية.</p><div id="mywk">' + myWk.map(s => taskCard(s, r)).join('') + '</div></details>' : '') +
     (restWk.length ? '<details data-k="restwk"' + det('restwk', openF && restWk.some(s => s.id === openF.s)) + ' style="margin-top:14px"><summary><b>حصص باقي الدفعة الأسبوع ده (' + restWk.length + ')</b><span class="sm mute"> · لو عرفت تغيير في حصة مش بتاعتك، سجله هنا</span></summary>' + restWk.map(s => taskCard(s, r)).join('') + '</details>' : '') +
     (openF && openF.k === 'lms' ? formHtml('lms') : '<div class="row"><button class="btn ghost" data-act="open" data-k="lms">محاضرة أونلاين، تسجيل، أو حاجة على الـ LMS؟ ضيفها</button></div>') +
-    (!busyTmr ? '' : '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>') + pushCard();
+    (pv || !busyTmr ? '' : '<div class="card" style="margin-top:20px"><div class="th"><h3>هتحضر بكرة؟</h3>' + (mine ? '<span class="chip ' + (mine.v ? 'pub' : 'missing') + '">' + (mine.v ? 'هحضر' : 'مش هحضر') + '</span>' : '') + '</div><p class="sm mute">لو مش هتحضر، ' + (p ? esc(fn(p)) + ' ' + gx(p, 'هيعرف إنه', 'هتعرف إنها') + ' هيغطي العملي' : wA() + ' هيعرفوا') + '.</p><div class="row"><button class="btn" data-act="att" data-v="1">هحضر</button><button class="btn" data-act="att" data-v="0">مش هحضر</button></div></div>') + (pv ? '' : pushCard());
+}
+function vLead() {
+  const live = REPS();
+  if (!live.length) return seg('rep') + '<div class="card mute">مفيش ' + wRs() + ' لسه.</div>';
+  if (leadAs === null) leadAs = LS.get('leadAs') || '';
+  const r = live.find(x => x.id === leadAs) || live[0];
+  const top = '<div class="card"><label class="f">شاشة مين؟<select data-in="leadas">' + live.map(x => '<option value="' + x.id + '"' + (x.id === r.id ? ' selected' : '') + '>' + esc(x.name) + ' (' + esc(x.g) + ')</option>').join('') + '</select></label><p class="sm mute">إنت شايف حصص ' + esc(fn(r)) + ' زي ما بتظهرله. اللي تسجله أو تأكده بيتسجل باسمك إنت ويتحسب تأكيد، وتقدر تعتمد على طول.</p></div>';
+  actorId = S.me.id; prevMode = true;
+  try { return seg('rep') + top + vRep(r); } finally { actorId = null; prevMode = false; }
 }
 
 // The 9 PM reminder: shown only once the site has a web push key.
@@ -383,9 +395,12 @@ function vSetup() {
 }
 
 // ---------- admin ----------
-const seg = v => '<div class="seg"><a href="#admin"' + (v === 'admin' ? ' aria-current="page"' : '') + '>اللوحة</a>' + (can('reps') ? '<a href="#team"' + (v === 'team' ? ' aria-current="page"' : '') + '>' + wRs() + '</a>' : '') + (canSet() ? '<a href="#settings"' + (v === 'settings' ? ' aria-current="page"' : '') + '>الإعدادات</a>' : '') + '</div>';
+const seg = v => '<div class="seg"><a href="#admin"' + (v === 'admin' ? ' aria-current="page"' : '') + '>اللوحة</a>' + (can('reps') ? '<a href="#team"' + (v === 'team' ? ' aria-current="page"' : '') + '>' + wRs() + '</a>' : '') + (can('lead') ? '<a href="#rep"' + (v === 'rep' ? ' aria-current="page"' : '') + '>شاشة ' + wRs() + '</a>' : '') + (canSet() ? '<a href="#settings"' + (v === 'settings' ? ' aria-current="page"' : '') + '>الإعدادات</a>' : '') + '</div>';
 function vLocked(v) { return seg(v) + '<div class="card"><h3>الشاشة دي مقفولة عليك</h3><p class="mute">المالك بس اللي يقدر يفتحهالك من الإعدادات.</p></div>'; }
 let flash = null;
+// The leaders' screen opened by an admin who has the 'lead' switch: actorId is who the taps are recorded as.
+let actorId = null, prevMode = false, leadAs = null;
+const leadOn = () => isAdm() && can('lead') && route() === 'rep';
 function flashHtml() {
   if (!flash) return '';
   const msg = flash.g
@@ -576,7 +591,7 @@ function paintDock(v) {
   let h;
   if (!S.me) h = lnk('rep', 'الدخول', 'in') + lnk('batch', 'صفحة الدفعة', 'batch');
   else if (isAdm()) {
-    const at = curTab(), onA = nv === 'admin' || nv === 'rep';
+    const at = curTab(), onA = nv === 'admin' || (nv === 'rep' && !can('lead'));
     h = [['dec', 'قراراتك'], ['today', 'النهارده'], ['sched', 'الجدول'], ['sum', 'الملخص']].map(([k, l]) => '<button data-act="atab" data-t="' + k + '"' + (onA && v !== 'team' && v !== 'settings' && k === at ? ' aria-current="page"' : '') + '>' + ico(k) + cnt(dCnt[k]) + '<span>' + l + '</span></button>').join('') + lnk('batch', 'الدفعة', 'batch');
   } else h = lnk('rep', 'مهامي', 'rep', dCnt.rep) + lnk('batch', 'صفحة الدفعة', 'batch');
   h = '<div>' + h + '</div>';
@@ -621,7 +636,7 @@ function render(force) {
   else if (S.owner === undefined || (S.user === undefined)) html = SKEL;
   else if (!S.user || S.me === null) html = S.user && S.me === null ? '<div class="card"><h3>الحساب ده مش متفعل</h3><p class="mute">كلم ' + wA() + ' يعملولك كود جديد.</p><div class="row"><button class="btn" data-act="out">خروج</button></div></div>' : vSignin();
   else if (S.me === undefined || !S.loaded.reps || !S.loaded.admins) html = SKEL;
-  else if (isAdm()) html = v === 'team' ? (can('reps') ? vTeam() : vLocked(v)) : v === 'settings' ? (canSet() ? vSettings() : vLocked(v)) : v === 'rep' ? vAdmin() : vAdmin();
+  else if (isAdm()) html = v === 'team' ? (can('reps') ? vTeam() : vLocked(v)) : v === 'settings' ? (canSet() ? vSettings() : vLocked(v)) : v === 'rep' && can('lead') ? vLead() : vAdmin();
   else html = vRep();
   const key = v + '|' + (S.me && isAdm() ? curTab() : '') + '|' + (html === SKEL ? 'L' : S.me ? 'M' : 'O');
   const el = app();
@@ -686,12 +701,12 @@ function wire() {
     else holdUntil = 0; // another tap shows its result right away
     setTimeout(() => api.bump(), 0);
     if (!['rdel', 'adel', 'delS'].includes(a)) delArm = null;
-    const r = meRep();
+    const r = leadOn() ? (a => a && { id: a.id, name: a.name, g: '', f: 0, flowers: 0 })(meAdm()) : meRep();
     const log = (k, extra) => {
       const g0 = L.growth(r, S.entries, S.lms);
       const { done } = api.logEntry({ s: sid, r: r.id, k, tags: [], t: '', d: TODAY(), tm: nowT(), files: [], ...extra });
       done.catch(x => toast(errMsg(x)));
-      return () => { if (L.growth(r, S.entries, S.lms) > g0) { pop = r.id; return '، وورقتك كبرت'; } return ''; };
+      return () => { if (meRep() && L.growth(r, S.entries, S.lms) > g0) { pop = r.id; return '، وورقتك كبرت'; } return ''; };
     };
     switch (a) {
       case 'start': si = { step: 'pick' }; break;
@@ -761,7 +776,7 @@ function wire() {
         if (k === 'lms') {
           const g0 = L.growth(r, S.entries, S.lms);
           api.reportLms({ r: r.id, subj: pend.subj, lt: pend.lt, t: pend.text.trim(), files, link: L.safeUrl(pend.link), recl: L.safeUrl(pend.recl), d: TODAY(), tm: nowT() }).done.catch(x => toast(errMsg(x)));
-          toast((offNow() ? 'اتحفظت على موبايلك' + OFFQ : 'اتبعت ' + lA() + '. شكرا إنك واخد بالك') + (L.growth(r, S.entries, S.lms) > g0 ? '، وورقتك كبرت' : ''));
+          toast((offNow() ? 'اتحفظت على موبايلك' + OFFQ : 'اتبعت ' + lA() + '. شكرا إنك واخد بالك') + (meRep() && L.growth(r, S.entries, S.lms) > g0 ? '، وورقتك كبرت' : ''));
         } else {
           const g = log(k, { tags: pend.tags.slice(), t: pend.text.trim(), files });
           toast(offNow() ? 'اتحفظت على موبايلك' + OFFQ + g() : (k === 'differ' ? 'اتبعت ' + lA() + ' يأكدوا قبل ما يتنشر' : 'شكرا يا ' + fn(r) + '، كده الدفعة كلها هتعرف') + g());
@@ -824,7 +839,7 @@ function wire() {
       }
       case 'flashx': flash = null; break;
       case 'sumreset': sumEdit = null; break;
-      case 'atab': aTab = b.dataset.t; LS.set('atab', aTab); if (location.hash && location.hash !== '#admin' && location.hash !== '#rep') location.hash = '#admin'; window.scrollTo(0, 0); break;
+      case 'atab': aTab = b.dataset.t; LS.set('atab', aTab); if (location.hash && location.hash !== '#admin' && !(location.hash === '#rep' && !can('lead'))) location.hash = '#admin'; window.scrollTo(0, 0); break;
       case 'addopen': addOpen = !addOpen; break;
       case 'addS': {
         const w = document.getElementById('aW').value, d = document.getElementById('aD').value || TMR(), h = document.getElementById('aH').value || '08:30';
@@ -931,6 +946,7 @@ function wire() {
     if (k === 'cfg') { const key = e.target.dataset.k; let v = val.trim(); if (key !== 'app') v = v.replace(/^ال(?=\S{2})/, ''); await run(api.setCfg({ [key]: v || L.DEFCFG[key] }), 'اتحفظ'); }
     if (k === 'aname') { const v = val.trim(); if (v) await run(api.renameAdmin(e.target.dataset.a, v), 'اتحفظ'); }
     if (k === 'tan') await run(api.setCfg({ ['tan.' + e.target.dataset.t]: val.trim() }), 'اتحفظ');
+    if (k === 'leadas') { leadAs = val; LS.set('leadAs', val); openF = null; pend = null; render(true); }
     if (k === 'perm') { const x = S.admins.find(y => y.id === e.target.dataset.a); await run(api.setPerm(x, e.target.dataset.k, e.target.checked), e.target.checked ? 'اتفتحت لـ' + x.name : 'اتقفلت على ' + x.name); }
   });
   document.addEventListener('keydown', e => {

@@ -1,7 +1,7 @@
 // Runs the real data layer against the local Firebase emulators and checks who can do what.
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
-import { initializeFirestore, memoryLocalCache, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, updateDoc, query, where, terminate } from 'firebase/firestore';
+import { initializeFirestore, memoryLocalCache, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, collection, updateDoc, query, where, terminate, deleteDoc } from 'firebase/firestore';
 import { makeApi } from '../src/data.js';
 import * as L from '../src/logic.js';
 
@@ -120,6 +120,16 @@ await denied(rep1.setPet(r2.id, 'cat'), 'leader cannot pick a pet for another le
 await denied(rep1.setPet(r1.id, 'dragon'), 'only pets from the list');
 await denied(updateDoc(doc(rep1.db, 'reps', r1.id), { pet: 'cat', flowers: 9 }), 'picking a pet cannot change anything else');
 await denied(setDoc(doc(rep1.db, 'entries', 'fake'), { s: 't1', r: r2.id, k: 'none', d: TODAY }), 'rep cannot log in another rep\'s name');
+{ const ownId = (await get(own, 'members', own.uid())).data().id, E = (c, id, r) => setDoc(doc(c.db, 'entries', id), { s: 't1', r, k: 'none', d: TODAY });
+  await allowed(E(own, 'o1', ownId), 'owner logs on the leaders\' screen as themself');
+  await denied(E(own, 'o2', r1.id), 'owner cannot log in a leader\'s name');
+  await denied(E(adm, 'a1', sara.id), 'admin without the leaders\' screen switch cannot log');
+  await allowed(own.setPerm(sara, 'lead', true), 'owner gives an admin the leaders\' screen');
+  await allowed(E(adm, 'a2', sara.id), 'that admin logs as themself');
+  await denied(E(adm, 'a3', r1.id), 'that admin cannot log in a leader\'s name');
+  await allowed(own.setPerm(sara, 'lead', false), 'owner takes the switch back');
+  await denied(E(adm, 'a4', sara.id), 'without it again, the admin cannot log');
+  for (const id of ['o1', 'a2']) await deleteDoc(doc(own.db, 'entries', id)); }
 await allowed(setDoc(doc(rep1.db, 'entries', 'undo1'), { s: 't1', r: r1.id, k: 'undo', of: 'x', d: TODAY, tm: '10:00' }), 'rep takes back their own entry');
 const lec = rep1.reportLms({ r: r1.id, subj: 'Pathology', lt: 'تسجيل محاضرة', t: 'المطلوب أول محاضرتين', recl: 'https://example.com/rec', link: '', files: [], d: TODAY, tm: '10:00' });
 await allowed(lec.done, 'rep adds a recorded lecture with its link');

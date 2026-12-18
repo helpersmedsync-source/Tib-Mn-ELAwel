@@ -115,7 +115,8 @@ service cloud.firestore {
 
     match /entries/{eid} {
       allow read: if isMember();
-      allow create: if (isRep() && request.resource.data.r == me().id) || isAdmin();
+      // Leaders log as themselves; so does an admin who has the switch for the leaders' screen.
+      allow create: if (isRep() || can('lead')) && request.resource.data.r == me().id;
       allow update: if false;
       allow delete: if isAdmin();
     }
