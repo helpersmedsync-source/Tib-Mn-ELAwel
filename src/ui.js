@@ -145,8 +145,9 @@ async function toggleRec() {
   const fallback = () => { toast('المايك مش متاح، اختار تسجيل من الموبايل'); const i = document.getElementById('voiceIn'); if (i) i.click(); };
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return fallback();
   let strm; try { strm = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (x) { return fallback(); }
-  const mr = new MediaRecorder(strm), ch = [];
-  rec = { mr, secs: 0, keep: true, t: setInterval(() => { if (!rec) return; rec.secs++; const b = document.querySelector('[data-act=rec]'); if (b) b.textContent = 'وقّف التسجيل ' + fmtS(rec.secs); if (rec.secs >= 180) stopRec(true); }, 1000) };
+  let mr; try { mr = new MediaRecorder(strm, { audioBitsPerSecond: 32000 }); } catch (x) { mr = new MediaRecorder(strm); }
+  const ch = [];
+  rec = { mr, secs: 0, keep: true, t: setInterval(() => { if (!rec) return; rec.secs++; const b = document.querySelector('[data-act=rec]'); if (b) b.textContent = 'وقّف التسجيل ' + fmtS(rec.secs); if (rec.secs >= 900) stopRec(true); }, 1000) };
   mr.ondataavailable = e => { if (e.data && e.data.size) ch.push(e.data); };
   mr.onstop = () => {
     const r0 = rec; rec = null; clearInterval(r0.t); strm.getTracks().forEach(t => t.stop());
@@ -838,7 +839,7 @@ function wire() {
     if ((k === 'voice' || k === 'pdf') && pend && e.target.files[0]) {
       const f = e.target.files[0];
       if (k === 'pdf' && !/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast('ده مش ملف PDF'); return; }
-      if (f.size > 10e6) { toast('الملف كبير أوي، الحد 10 ميجا'); return; }
+      if (f.size > api.maxBytes()) { toast('الملف كبير أوي، الحد ' + Math.round(api.maxBytes() / 1e6) + ' ميجا'); return; }
       pend.files.push({ blob: f, k, name: f.name || (k === 'pdf' ? 'ملف.pdf' : 'صوت'), u: URL.createObjectURL(f) }); render(true); toast(k === 'pdf' ? 'الملف اتضاف' : 'الصوت اتضاف');
     }
     if (k === 'rname') { const x = rep(e.target.dataset.r), v = val.trim(); if (x && v && v !== x.name) await run(api.renameRep(x.id, v), 'اتغير الاسم لـ' + v); }

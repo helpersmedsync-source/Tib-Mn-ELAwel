@@ -142,8 +142,32 @@ export function makeApi(app, auth, db, opts = {}) {
   function reportLms(l) { const id = newId('lms'); return { id, done: setDoc(R('lms', id), { ...l, st: 'new', by: uid(), ...stamp() }) }; }
   const setAtt = (rid, d, v) => setDoc(R('att', rid + '_' + d), { r: rid, d, v });
 
+  // Big files go to the batch's Google Drive through a small script; Firestore keeps only a note of where.
+  const DRIVE = () => opts.driveUrl || (typeof window !== 'undefined' && window.TIB_CONFIG && window.TIB_CONFIG.driveUrl) || '';
+  const toB64 = u8 => { if (typeof Buffer !== 'undefined') return Buffer.from(u8).toString('base64'); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const fromB64 = b => { if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(b, 'base64')); const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  // A plain POST with a text body, so the browser sends it straight (no preflight, which Apps Script can't answer). No upload progress for the same reason.
+  const post = (url, body) => fetch(url, { method: 'POST', body }).then(r => r.json());
+  async function driveUp(blob, name, onProgress) {
+    const token = await auth.currentUser.getIdToken();
+    const data = toB64(new Uint8Array(await blob.arrayBuffer()));
+    const j = await post(DRIVE(), JSON.stringify({ token, name, type: blob.type || '', data }));
+    if (!j || !j.ok || !j.id) throw new Error('drive: ' + ((j && j.err) || 'failed'));
+    return j.id;
+  }
+  const driveOn = () => !!DRIVE();
+  const maxBytes = () => driveOn() ? 25e6 : 10e6;
   async function uploadFile(blob, k, name, onProgress) {
     const fid = newId('files');
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    if (driveOn() && online) {
+      try {
+        const did = await driveUp(blob, name, onProgress);
+        onProgress && onProgress(1);
+        // size 0: nothing of the file itself is kept in Firestore.
+        return { id: fid, k, name, done: setDoc(R('files', fid), { k, name, type: blob.type || '', size: 0, bytes: blob.size, n: 0, drive: did, by: uid(), pub: false, at: serverTimestamp() }) };
+      } catch (x) { if (blob.size > 10e6) throw x; console.warn(x); }
+    }
     const buf = new Uint8Array(await blob.arrayBuffer());
     const n = Math.max(1, Math.ceil(buf.length / CH));
     // Not awaited one by one: Firestore keeps the pieces on the phone and sends them in order, now or when the net comes back.
@@ -158,9 +182,15 @@ export function makeApi(app, auth, db, opts = {}) {
     const m = await getDoc(R('files', fid));
     if (!m.exists()) return null;
     const meta = m.data();
+    const type = meta.type || (meta.k === 'pdf' ? 'application/pdf' : '');
+    if (meta.drive) {
+      const j = await fetch(DRIVE() + '?id=' + encodeURIComponent(meta.drive)).then(r => r.json());
+      if (!j || !j.ok) throw new Error('drive: ' + ((j && j.err) || 'failed'));
+      return new Blob([fromB64(j.data)], { type: type || j.type || '' });
+    }
     const cs = await getDocs(query(C('files', fid, 'c'), orderBy(documentId())));
     const parts = cs.docs.map(d => d.data().b.toUint8Array());
-    return new Blob(parts, { type: meta.type || (meta.k === 'pdf' ? 'application/pdf' : '') });
+    return new Blob(parts, { type });
   }
 
   // ---------- admin board ----------
@@ -293,7 +323,7 @@ export function makeApi(app, auth, db, opts = {}) {
   return {
     auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump, pushReady, enablePush, refreshPush, disablePush,
     watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
-    logEntry, reportLms, setAtt, uploadFile, getFileBlob,
+    logEntry, reportLms, setAtt, uploadFile, getFileBlob, maxBytes,
     decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, flower, unflower, setCfg,
     addRep, renameRep, setSex, issueRepCode, removeRep, moveRep,
     addAdmin, issueAdminCode, removeAdmin, setPerm, renameAdmin, reconcile,

@@ -1,0 +1,16 @@
+name: drivecheck
+# Read-only check that the Google Drive script answers and turns away requests without a member sign-in.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/drivecheck.yml', 'docs/config.js']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          U=$(grep -o 'https://script.google.com/macros/s/[^"]*' docs/config.js)
+          A=$(curl -sL "$U?id=bad"); echo "GET bad id: $A"
+          B=$(curl -sL -X POST -H 'Content-Type: text/plain' --data '{"token":"a.eyJzdWIiOiJub2JvZHkxMjMifQ.c","data":"aGk=","name":"x","type":"text/plain"}' "$U"); echo "POST fake sign-in: $B"
+          echo "$A" | grep -q '"err":"id"' && echo "$B" | grep -q '"err":"auth"'

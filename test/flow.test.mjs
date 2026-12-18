@@ -14,7 +14,7 @@ function client(name) {
   connectAuthEmulator(auth, AUTH, { disableWarnings: true });
   const db = initializeFirestore(app, { localCache: memoryLocalCache(), ignoreUndefinedProperties: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  return makeApi(app, auth, db, { authEmu: AUTH });
+  const o = { authEmu: AUTH }, api = makeApi(app, auth, db, o); api._o = o; return api;
 }
 const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { fails++; console.log('  FAIL ' + m); } };
 async function allowed(p, m) { try { await p; ok(true, m); } catch (e) { ok(false, m + ' -> ' + e.code); } }
@@ -154,6 +154,60 @@ for (const [k, type, size, name] of [['photo', 'image/jpeg', 350_000, 'صورة.
   const got = await rep2.getFileBlob(u.id);
   const gb = got && new Uint8Array(await got.arrayBuffer());
   ok(gb && gb.length === size && gb.every((x, i) => x === bytes[i]) && got.type === type, 'the ' + k + ' comes back byte for byte');
+}
+
+console.log('Files through the Drive script (a local copy of tools/drive-upload.gs)');
+{
+  const http = await import('http');
+  const store = new Map(); let down = false, seq = 0;
+  // Same checks as the real script: the sign-in token must belong to someone with a members doc, read with that token.
+  async function member(token) {
+    const parts = String(token || '').split('.'); if (parts.length !== 3) return null;
+    let sub; try { sub = JSON.parse(Buffer.from(parts[1], 'base64url').toString()).sub; } catch (e) { return null; }
+    const r = await fetch('http://127.0.0.1:8080/v1/projects/demo-tib/databases/(default)/documents/members/' + sub, { headers: { Authorization: 'Bearer ' + token } });
+    return r.status === 200 ? sub : null;
+  }
+  const srv = http.createServer(async (q, res) => {
+    const send = o => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
+    if (down) { res.writeHead(500); res.end('down'); return; }
+    if (q.method === 'GET') { const id = new URL(q.url, 'http://x').searchParams.get('id') || ''; const f = store.get(id); return send(f ? { ok: true, type: f.type, data: f.data } : { ok: false, err: 'no' }); }
+    let body = ''; for await (const c of q) body += c;
+    const b = JSON.parse(body); const uid = await member(b.token);
+    if (!uid) return send({ ok: false, err: 'auth' });
+    if (Buffer.from(b.data, 'base64').length > 25 * 1024 * 1024) return send({ ok: false, err: 'big' });
+    const id = 'drv' + (++seq).toString().padStart(10, '0'); store.set(id, { type: b.type, data: b.data, by: uid }); send({ ok: true, id });
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const url = 'http://127.0.0.1:' + srv.address().port + '/exec';
+  ok(rep1.maxBytes() === 10e6, 'without the script the cap stays 10 MB');
+  rep1._o.driveUrl = url; rep2._o.driveUrl = url; pub._o.driveUrl = url;
+  ok(rep1.maxBytes() === 25e6, 'with the script the cap is 25 MB');
+  const size = 20_000_000, bytes = new Uint8Array(size).map((_, i) => (i * 13 + 5) % 256);
+  const u = await rep1.uploadFile(new Blob([bytes], { type: 'application/pdf' }), 'pdf', 'big.pdf', null);
+  await allowed(u.done, 'rep uploads a 20 MB PDF to Drive');
+  const meta = (await get(rep1, 'files', u.id)).data();
+  ok(meta.drive && meta.size === 0 && meta.bytes === size && meta.n === 0, 'Firestore keeps only a note of where it is');
+  ok((await getDocs(collection(rep1.db, 'files', u.id, 'c'))).empty, 'no pieces stored in Firestore');
+  const got = await rep2.getFileBlob(u.id), gb = new Uint8Array(await got.arrayBuffer());
+  ok(gb.length === size && gb.every((x, i) => x === bytes[i]) && got.type === 'application/pdf', 'another rep gets the 20 MB PDF back byte for byte');
+  for (const [k, type, sz] of [['voice', 'audio/webm', 900_000], ['photo', 'image/jpeg', 400_000]]) {
+    const by = new Uint8Array(sz).map((_, i) => (i + sz) % 256);
+    const v = await rep1.uploadFile(new Blob([by], { type }), k, k, null); await v.done;
+    const g = new Uint8Array(await (await rep2.getFileBlob(v.id)).arrayBuffer());
+    ok(g.length === sz && g.every((x, i) => x === by[i]) && (await get(rep1, 'files', v.id)).data().drive, 'a ' + k + ' goes to Drive and comes back whole');
+  }
+  await denied(pub.getFileBlob(u.id), 'signed-out still cannot open an unpublished Drive file');
+  const fake = await fetch(url, { method: 'POST', body: JSON.stringify({ token: 'a.eyJzdWIiOiJub2JvZHkifQ.c', data: 'aGk=', name: 'x', type: 'text/plain' }) }).then(r => r.json());
+  ok(fake.ok === false && fake.err === 'auth', 'the script turns away someone who is not a member');
+  down = true;
+  const small = new Uint8Array(500_000).map((_, i) => i % 200);
+  const fb = await rep1.uploadFile(new Blob([small], { type: 'image/jpeg' }), 'photo', 's.jpg', null);
+  await allowed(fb.done, 'when the script is down a small file still saves in Firestore');
+  ok(!(await get(rep1, 'files', fb.id)).data().drive && (await rep2.getFileBlob(fb.id)).size === 500_000, 'and reads back from Firestore');
+  let threw = false; try { await rep1.uploadFile(new Blob([new Uint8Array(12_000_000)], { type: 'application/pdf' }), 'pdf', 'x.pdf', null); } catch (e) { threw = true; }
+  ok(threw, 'when the script is down a file over 10 MB is refused with an error, not lost silently');
+  down = false; srv.close();
+  for (const c of [rep1, rep2, pub]) delete c._o.driveUrl;
 }
 
 const ss = await list(rep1, 'sessions');
