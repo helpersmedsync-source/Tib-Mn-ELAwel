@@ -16,18 +16,23 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612180723">
+<link rel="stylesheet" href="style.css?v=202612180803">
+<script>try{var t=localStorage.getItem('tib-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
+<div id="splash" class="splash" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="84" height="84"></div>
 <header>
-  <div class="bar"><div class="brand"><img class="logo" src="icons/favicon-64.png" alt="" width="28" height="28"><span id="appName">طب</span></div><span class="hr"><button id="sync" class="sync" data-act="sync" hidden></button><span id="who"></span></span></div>
-  <nav id="nav"><a href="#rep" aria-current="page">الدخول</a><a href="#batch">صفحة الدفعة</a></nav>
+  <div class="bar"><div class="brand"><img class="logo" src="icons/favicon-64.png" alt="" width="28" height="28"><span id="appName">طب</span></div><span class="hr"><button id="sync" class="sync" data-act="sync" hidden></button><button id="thm" class="thm" data-act="theme" aria-label="المظهر" aria-haspopup="true" aria-expanded="false"></button><span id="who"></span></span></div>
+  <div id="thmMenu" class="thmmenu" role="menu" hidden></div>
+  <div id="hello" class="hello" hidden></div>
+  <nav id="nav" hidden><a href="#rep" aria-current="page">الدخول</a><a href="#batch">صفحة الدفعة</a></nav>
 </header>
-<main id="app"><p class="mute">بيحمل…</p></main>
-<footer><p>طب · نسخة 202612180723</p></footer>
+<main id="app"><div class="skc"><div class="sk" style="height:18px;width:55%"></div><div class="sk" style="height:12px;width:80%;margin-top:12px"></div></div><div class="skc"><div class="sk" style="height:18px;width:45%"></div><div class="sk" style="height:12px;width:70%;margin-top:12px"></div></div><span class="vh">بيحمل…</span></main>
+<nav id="dock" class="dock" aria-label="التنقل"></nav>
+<footer><p>طب · نسخة 202612180803</p></footer>
 <div id="ov" role="dialog" aria-modal="true" aria-label="عرض ملف"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="config.js?v=202612180723"></script>
-<script type="module" src="app.js?v=202612180723"></script>
+<script src="config.js?v=202612180803"></script>
+<script type="module" src="app.js?v=202612180803"></script>
 </body>
 </html>

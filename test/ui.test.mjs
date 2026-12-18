@@ -41,6 +41,10 @@ await until(() => text().includes('لأول مرة'), 'setup screen shows when n
 $('#sN').value = 'Med'; $('#sU').value = 'med'; $('#sC').value = '123456'; $('#sC2').value = '123456';
 click('[data-act=setup]');
 await until(() => !!api.uid() && !!$('[data-act=atab]'), 'owner lands on the admin board', 15000);
+{ click('[data-act=theme]'); await sleep(50); ok2(!$('#thmMenu').hidden && W.document.querySelectorAll('[data-act=setthm]').length === 3, 'the appearance button opens light, dark and phone choices');
+  click('[data-act=setthm][data-v=dark]'); await sleep(50); ok2(W.document.documentElement.dataset.theme === 'dark' && W.localStorage.getItem('tib-theme') === 'dark' && $('#thmMenu').hidden, 'dark is chosen and kept on the phone');
+  click('[data-act=theme]'); await sleep(50); click('[data-act=setthm][data-v=auto]'); await sleep(50); ok2(!W.document.documentElement.dataset.theme && W.localStorage.getItem('tib-theme') === 'auto', 'back to following the phone');
+  ok2(!!$('#dock [data-act=atab][data-t=dec]') && !!$('#dock a[href="#batch"]'), 'the admin tabs and the batch page sit in the bottom bar'); }
 show('admin');
 go('#team'); await until(() => text().includes('توزيع'), 'team screen lists placeholder reps'); show('team');
 go('#settings'); await until(() => text().includes('اسم'), 'settings screen'); show('settings');

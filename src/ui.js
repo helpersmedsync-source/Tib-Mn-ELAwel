@@ -257,7 +257,7 @@ function taskCard(s, r) {
     else if (stt === 'flag') act = '<p class="sm mute">فيه كلامين مختلفين، و' + wA() + ' هيأكدوا قبل ما تتنشر.</p>';
     else if (stt === 'pub' || stt === 'none') act = '<p class="done">' + (stt === 'pub' ? 'اتنشرت للدفعة' : 'اتأكد إن مفيش جديد') + '</p><div class="row"><button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button></div>';
   }
-  return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + (s.d !== TODAY() ? rel(s.d) + ' · ' : '') + L.forL(s) + ' · ' + ft(s.t) + (s.e ? ' لـ ' + ft(s.e) : '') + ' · ' + esc(s.room) + '</div></div><span class="chip ' + stt + '">' + lab + '</span></div>' +
+  return '<article class="card st ' + stt + '"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + (s.d !== TODAY() ? rel(s.d) + ' · ' : '') + L.forL(s) + ' · ' + ft(s.t) + (s.e ? ' لـ ' + ft(s.e) : '') + ' · ' + esc(s.room) + '</div></div><span class="chip ' + stt + '">' + lab + '</span></div>' +
     (others.length ? '<div class="meta" style="margin-top:6px">معاك فيها: ' + others.map(esc).join('، ') + '</div>' : '') +
     (es.length ? '<ol class="hist">' + es.map(entryHtml).join('') + '</ol>' : '') + act + form + (form ? '' : msgFor && msgFor.s === s.id && !msgFor.mid ? msgBtns(s, es, r) : moreBox(s.id, extra + msgBtns(s, es, r))) + '</article>';
 }
@@ -274,6 +274,7 @@ function unflowerHtml() {
 }
 function liveLeaves() { return REPS().slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => ({ id: r.id, name: fn(r), t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(3, r.flowers || 0) })); }
 function treeSvg(leaves, mode, me) {
+  if (!leaves.length) return '<div class="empty"><svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="82" rx="46" ry="5" fill="var(--line)"/><path d="M60 82V48" stroke="#7a5232" stroke-width="5" stroke-linecap="round"/><path d="M60 52C46 50 36 40 36 26C50 26 60 36 60 52Z" fill="#84bf4f"/><path d="M60 46C72 44 84 34 84 18C70 18 60 30 60 46Z" fill="#5ea63b"/></svg><b>الشجرة لسه بتبدأ</b><p class="sm mute">أول ما ' + C().reps + ' يسجلوا، هيطلع ورقهم هنا.</p></div>';
   const E = [[50, 132], [104, 76], [180, 50], [256, 76], [310, 132]];
   const OFF = [[-16, -2, -38], [16, -6, 34], [0, -24, 0], [-32, -22, -55], [32, -26, 52], [0, -44, 0]];
   let br = '', lv = '';
@@ -326,6 +327,7 @@ function vRep() {
   const myLeft = myWk.filter(s => s.d < T && L.owes(stOf(s), ents(s.id), r.id)).length;
   const busyTmr = S.sessions.some(s => s.d === TMR() && mineS(s));
   const left = today.filter(s => L.owes(stOf(s), ents(s.id), r.id)).length;
+  dCnt = { rep: left };
   let notes = '';
   const pa = p && S.att[p.id + '_' + T];
   if (pa && pa.v === false) notes += '<div class="note">' + esc(fn(p)) + ' ' + gx(p, 'قال إنه مش هيحضر', 'قالت إنها مش هتحضر') + ' النهارده، فالعملي عليك لوحدك. شكرا إنك ' + gx(r, 'مغطي', 'مغطية') + '.</div>';
@@ -336,7 +338,8 @@ function vRep() {
   const inF = xs => !!openF && xs.some(s => s.id === openF.s);
   return strip() + '<details class="treecard tmini" data-k="mytree"' + det('mytree', first) + '><summary><svg width="26" height="32" viewBox="-14 -38 28 40" aria-hidden="true"><path d="' + LEAF + '" fill="#5ea63b" stroke="#ff6a3d" stroke-width="2"/></svg><span><b>أهلا يا ' + esc(fn(r)) + '</b><span class="meta">' + (fl ? ' · معاك ' + (fl > 1 ? fl + ' ورد' : 'وردة') + ' شكر' : ' · ورقتك بتكبر كل يوم بتسجل فيه') + '</span></span><span class="sm mute tsee">الشجرة</span></summary><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
     treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p></details>' + notes + inbox(r) +
-    '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2><p class="sm mute">' + dfull(T) + '</p>' +
+    '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2>' +
+    (today.length ? '<div class="prog" role="progressbar" aria-label="اللي خلص من مهام النهارده" aria-valuemin="0" aria-valuemax="' + today.length + '" aria-valuenow="' + (today.length - left) + '"><i style="width:' + Math.round(100 * (today.length - left) / today.length) + '%"></i></div><p class="sm mute">خلصت ' + (today.length - left) + ' من ' + today.length + '</p>' : '') +
     (owedT.length ? owedT.map(s => taskCard(s, r)).join('') : '<div class="card mute">' + (today.length ? 'خلصت كل اللي عليك النهارده، شكرا.' : 'مفيش حاجة عليك النهارده.') + '</div>') +
     (doneT.length ? '<details class="fold" data-k="donet"' + det('donet', inF(doneT)) + '><summary>خلصت النهارده <span class="chip pub">' + doneT.length + '</span></summary>' + doneT.map(s => taskCard(s, r)).join('') + '</details>' : '') +
     (myWk.length ? '<details class="fold" data-k="mywk"' + det('mywk', myLeft > 0 || inF(myWk)) + '><summary>باقي حصصك الأسبوع ده' + (myLeft ? ' <span class="chip missing">فاضل ' + myLeft + '</span>' : ' <span class="chip">' + myWk.length + '</span>') + '</summary><p class="sm mute">ضيف ملاحظة أو تغيير على أي حصة ليك، سواء فاتت أو جاية.</p><div id="mywk">' + myWk.map(s => taskCard(s, r)).join('') + '</div></details>' : '') +
@@ -479,7 +482,7 @@ function vAdmin() {
   const readyHtml = readies.map(s => {
     const es = ents(s.id), st = stOf(s), all = L.assigned(s, REPS()), did = new Set(es.map(e => e.r));
     const rest = all.filter(x => !did.has(x.id)).map(fn);
-    return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + ' · أكد ' + all.filter(x => did.has(x.id)).length + ' من ' + all.length + '</div></div><span class="chip ' + st + '">' + KIND_LAB[st] + '</span></div>' +
+    return '<article class="card st ready"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + ' · أكد ' + all.filter(x => did.has(x.id)).length + ' من ' + all.length + '</div></div><span class="chip ' + st + '">' + KIND_LAB[st] + '</span></div>' +
       '<ol class="hist">' + es.map(entryHtml).join('') + '</ol>' + (rest.length ? '<p class="sm mute">لسه مأكدوش: ' + rest.map(esc).join('، ') + '</p>' : '') +
       '<div class="row"><button class="btn dk" data-act="okdec" data-s="' + s.id + '">وافق وانشرها</button>' + (st === 'ready' ? '<button class="btn" data-act="holddec" data-s="' + s.id + '">استنى الباقي</button>' : '') + '</div></article>';
   }).join('');
@@ -490,7 +493,7 @@ function vAdmin() {
   const abs = Object.values(S.att).filter(a => a.d === TMR() && a.v === false).map(a => rep(a.r));
   const flagHtml = flags.map(s => {
     const es = ents(s.id).filter(e => e.k !== 'confirm');
-    return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip flag">اختلاف</span></div><div class="vs">' +
+    return '<article class="card st flag"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip flag">اختلاف</span></div><div class="vs">' +
       es.map(e => '<div><b>' + esc(fn(rep(e.r))) + '</b> <span class="meta">(' + esc(rep(e.r).g) + ')</span><p>' + esc(L.etext(e) || 'مفيش جديد') + '</p>' + attHtml(e.files) + '<button class="btn dk" style="width:100%" data-act="pick" data-s="' + s.id + '" data-e="' + e.id + '">اعتمد كلام ' + esc(fn(rep(e.r))) + '</button></div>').join('') + '</div>' +
       (ownFor === s.id ? '<label class="f">اكتب الكلام الصح<textarea id="ownTxt" data-in="ownT" placeholder="بعد ما سألت ' + wT() + ' أو الدكتور">' + esc(ownDraft) + '</textarea></label><div class="row"><button class="btn pri" data-act="ownsave" data-s="' + s.id + '">انشر</button><button class="btn ghost" data-act="owncancel">إلغاء</button></div>'
         : '<div class="row"><button class="btn" data-act="own" data-s="' + s.id + '">أكتب الصح بنفسي</button><button class="btn" data-act="nochange" data-s="' + s.id + '">مفيش تغيير</button></div>') + '</article>';
@@ -510,7 +513,7 @@ function vAdmin() {
   const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
   const at = curTab(), decN = flags.length + readies.filter(s => stOf(s) === 'ready').length + lmsNew.length;
   const tabs = [['dec', 'قراراتك', decN], ['today', 'النهارده', miss], ['sched', 'الجدول'], ['sum', 'الملخص']];
-  const bar = '<div class="tabs" role="tablist">' + tabs.map(([k, l, n]) => '<button class="tab" role="tab" data-act="atab" data-t="' + k + '" aria-selected="' + (k === at) + '">' + l + (n ? '<span class="cnt">' + n + '</span>' : '') + '</button>').join('') + '</div>';
+  dCnt = Object.fromEntries(tabs.map(([k, , n]) => [k, n || 0]));
   let body;
   if (at === 'today') body = ('<div class="kpis"><div class="k1"><b>' + (flags.length + lmsNew.length + readies.filter(s => stOf(s) === 'ready').length) + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>') + (pushOn() ? '' : pushCard(true)) + ('<h2>تغطية النهارده</h2><div class="card">' + (today.length ? '<ul class="list">' + today.map(s => { const t = stOf(s); return '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + ft(s.t) + ' · ' + L.forL(s) + '</span></span><span class="chip ' + t + '">' + KIND_LAB[t] + '</span></li>'; }).join('') + '</ul>' : '<p class="mute">مفيش حصص في الجدول النهارده.</p>') + '</div>' +
     (abs.length ? '<h2>غياب بكرة</h2><div class="card">' + abs.map(r => esc(r.name) + ' (' + esc(r.g) + ')').join('، ') + '.</div>' : ''));
@@ -530,7 +533,7 @@ function vAdmin() {
   else body = '<p class="sm mute">هنا بس اللي مستنيك، وأول ما تخلّصه يختفي.</p>' +
     (flagHtml || readyHtml || lmsOpen.length || waits.length ? flagHtml + readyHtml + lmsOpen.map(lmsCard).join('') + ((waits.length ? '<h2>مستني تأكيد زميل</h2>' + waits.map(s => { const e = ents(s.id)[0]; return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + ' · ' + esc(fn(rep(e.r))) + ': ' + esc(L.etext(e) || 'مفيش جديد') + '</div></div><span class="chip wait">واحد بس</span></div>' + (e.k === 'change' ? '<div class="row"><button class="btn" data-act="pubone" data-s="' + s.id + '">انشرها كده</button></div>' : '') + '</article>'; }).join('') : '')) : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
     (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '');
-  return seg('admin') + strip() + bar + body;
+  return seg('admin') + strip() + body;
 }
 
 // ---------- open batch page ----------
@@ -559,25 +562,91 @@ function vBatch() {
 const app = () => document.getElementById('app');
 function route() { const h = location.hash.slice(1); if (['admin', 'batch', 'team', 'settings', 'rep'].includes(h)) return h; return isAdm() ? 'admin' : 'rep'; }
 let pending = false, raf = 0;
+const SKEL = '<div class="skc"><div class="sk" style="height:18px;width:55%"></div><div class="sk" style="height:12px;width:80%;margin-top:12px"></div><div class="sk" style="height:40px;margin-top:14px"></div></div><div class="skc"><div class="sk" style="height:18px;width:45%"></div><div class="sk" style="height:12px;width:70%;margin-top:12px"></div></div><div class="skc"><div class="sk" style="height:18px;width:60%"></div></div><span class="vh">بيحمل…</span>';
+const RM = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const buzz = () => { if (!RM() && navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} };
+let dCnt = {}, holdUntil = 0, holdT = 0, lastKey = '', enterT = 0;
+const T0 = Date.now();
+// A green check on the card, then it slides away, before the screen moves on.
+function celebrate(card) {
+  if (!card || RM() || card.querySelector('.okfx')) return;
+  card.insertAdjacentHTML('beforeend', '<div class="okfx" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l8 8 16-17"/></svg></div>');
+  holdUntil = Date.now() + 850; setTimeout(() => card.classList.add('out'), 420);
+}
+function hideSplash() { const sp = document.getElementById('splash'); if (!sp || sp.classList.contains('hide')) return; setTimeout(() => { sp.classList.add('hide'); setTimeout(() => sp.remove(), 450); }, Math.max(0, 500 - (Date.now() - T0))); }
+const IC = {
+  dec: '<path d="M4 13l3.5 3.5L14 10"/><path d="M4 6h16M14 18h6M17 12h3"/>',
+  today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  sched: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  sum: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
+  batch: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/>',
+  rep: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 9l2 2 4-4M8 16h8"/>',
+  in: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>'
+};
+const ico = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>';
+function paintDock(v) {
+  const el = document.getElementById('dock'); if (!el) return;
+  const nv = v === 'team' || v === 'settings' ? 'admin' : v;
+  const cnt = n => n ? '<span class="cnt">' + n + '</span>' : '';
+  const lnk = (k, l, ic, n) => '<a href="#' + k + '"' + (k === nv ? ' aria-current="page"' : '') + '>' + ico(ic) + cnt(n) + '<span>' + esc(l) + '</span></a>';
+  let h;
+  if (!S.me) h = lnk('rep', 'الدخول', 'in') + lnk('batch', 'صفحة الدفعة', 'batch');
+  else if (isAdm()) {
+    const at = curTab(), onA = nv === 'admin' || nv === 'rep';
+    h = [['dec', 'قراراتك'], ['today', 'النهارده'], ['sched', 'الجدول'], ['sum', 'الملخص']].map(([k, l]) => '<button data-act="atab" data-t="' + k + '"' + (onA && v !== 'team' && v !== 'settings' && k === at ? ' aria-current="page"' : '') + '>' + ico(k) + cnt(dCnt[k]) + '<span>' + l + '</span></button>').join('') + lnk('batch', 'الدفعة', 'batch');
+  } else h = lnk('rep', 'مهامي', 'rep', dCnt.rep) + lnk('batch', 'صفحة الدفعة', 'batch');
+  h = '<div>' + h + '</div>';
+  if (el.innerHTML !== h) el.innerHTML = h;
+}
+function paintHello() {
+  const el = document.getElementById('hello'); if (!el) return;
+  if (!S.me) { el.hidden = true; return; }
+  const nm = ((meRep() || S.me || {}).name || '').split(' ')[0], hr = new Date().getHours();
+  const h = '<div class="sub">' + dfull(TODAY()) + '</div><h1>' + (hr < 12 ? 'صباح الخير' : 'مساء الخير') + (nm ? ' يا ' + esc(nm) : '') + '</h1>';
+  if (el.innerHTML !== h) el.innerHTML = h; el.hidden = false;
+}
+// ---------- appearance: light, dark, or follow the phone ----------
+const THM = { auto: 'زي الموبايل', light: 'فاتح', dark: 'داكن' };
+const THI = { auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>', light: IC.today, dark: '<path d="M20 14.5A8 8 0 0 1 9.5 4 7 7 0 1 0 20 14.5z"/>' };
+const thIco = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + THI[k] + '</svg>';
+const thmNow = () => { const t = LS.get('theme'); return t === 'light' || t === 'dark' ? t : 'auto'; };
+function paintThm() {
+  const t = thmNow(), b = document.getElementById('thm'); if (!b) return;
+  b.innerHTML = thIco(t); b.title = 'المظهر: ' + THM[t]; b.setAttribute('aria-label', 'المظهر: ' + THM[t]);
+  const m = document.getElementById('thmMenu'); if (m && !m.hidden) m.innerHTML = Object.keys(THM).map(k => '<button role="menuitemradio" aria-checked="' + (k === t) + '" data-act="setthm" data-v="' + k + '">' + thIco(k) + THM[k] + '</button>').join('');
+}
+function thmMenu(open) {
+  const m = document.getElementById('thmMenu'), b = document.getElementById('thm'); if (!m || !b) return;
+  m.hidden = !open; b.setAttribute('aria-expanded', String(!!open)); if (open) paintThm();
+}
+function setThm(t) {
+  if (!THM[t]) return; LS.set('theme', t);
+  const root = document.documentElement; if (t === 'auto') delete root.dataset.theme; else root.dataset.theme = t;
+  thmMenu(false); paintThm(); toast('المظهر: ' + THM[t]);
+}
 function render(force) {
+  if (Date.now() < holdUntil) { clearTimeout(holdT); holdT = setTimeout(() => render(true), holdUntil - Date.now()); return; }
   const a = document.activeElement;
   if (!force && a && app().contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') { pending = true; return; }
   pending = false;
   const v = route();
   document.getElementById('appName').textContent = C().app; document.title = C().app;
-  const nav = document.getElementById('nav');
-  const tabs = !S.me ? [['rep', 'الدخول'], ['batch', 'صفحة الدفعة']] : isAdm() ? [['admin', wA()], ['batch', 'صفحة الدفعة']] : [['rep', 'مهامي'], ['batch', 'صفحة الدفعة']];
-  const nv = v === 'team' || v === 'settings' ? 'admin' : v;
-  nav.innerHTML = tabs.map(([k, l]) => '<a href="#' + k + '"' + (k === nv || (k === 'rep' && nv === 'admin' && !isAdm()) ? ' aria-current="page"' : '') + '>' + esc(l) + '</a>').join('');
   document.getElementById('who').innerHTML = S.me ? '<button class="demo" data-act="out" style="border:0;color:#fff;cursor:pointer">خروج</button>' : '';
   let html;
   if (v === 'batch') html = vBatch();
-  else if (S.owner === undefined || (S.user === undefined)) html = '<p class="mute">بيحمل…</p>';
+  else if (S.owner === undefined || (S.user === undefined)) html = SKEL;
   else if (!S.user || S.me === null) html = S.user && S.me === null ? '<div class="card"><h3>الحساب ده مش متفعل</h3><p class="mute">كلم ' + wA() + ' يعملولك كود جديد.</p><div class="row"><button class="btn" data-act="out">خروج</button></div></div>' : vSignin();
-  else if (S.me === undefined || !S.loaded.reps || !S.loaded.admins) html = '<p class="mute">بيحمل…</p>';
+  else if (S.me === undefined || !S.loaded.reps || !S.loaded.admins) html = SKEL;
   else if (isAdm()) html = v === 'team' ? (can('reps') ? vTeam() : vLocked(v)) : v === 'settings' ? (canSet() ? vSettings() : vLocked(v)) : v === 'rep' ? vAdmin() : vAdmin();
   else html = vRep();
-  app().innerHTML = html;
+  const key = v + '|' + (S.me && isAdm() ? curTab() : '') + '|' + (html === SKEL ? 'L' : S.me ? 'M' : 'O');
+  const el = app();
+  if (key !== lastKey && html !== SKEL && !RM()) { el.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => el.classList.remove('enter'), 700); }
+  else if (key === lastKey) el.classList.remove('enter');
+  lastKey = key;
+  el.innerHTML = html;
+  paintDock(v); paintHello();
+  if (html !== SKEL) hideSplash();
   hydrate();
   if (pop) { const el = app().querySelector('.leaf[data-r="' + pop + '"]'); if (el) el.classList.add('pop'); pop = null; }
   const ci = document.getElementById('codeIn') || document.getElementById('userIn'); if (ci && !ci.value) ci.focus();
@@ -593,6 +662,7 @@ function schedReconcile(ms) { clearTimeout(recT); recT = setTimeout(() => { if (
 export function setup(theApi) {
   api = theApi;
   api.onSync(paintSync);
+  paintThm(); setTimeout(hideSplash, 3000);
   window.addEventListener('online', () => { paintSync(); api.bump(); });
   window.addEventListener('offline', paintSync);
   window.addEventListener('tib-update', () => { newVer = true; paintSync(); });
@@ -616,6 +686,8 @@ export function setup(theApi) {
 
 function wire() {
   document.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 50));
+  document.addEventListener('click', e => { if (!e.target.closest('#thm,#thmMenu')) thmMenu(false); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') thmMenu(false); });
   document.addEventListener('click', async e => {
     if (justDragged) return;
     const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
@@ -623,6 +695,11 @@ function wire() {
     const fa = document.activeElement; if (fa && fa !== b && app().contains(fa) && /^(INPUT|TEXTAREA|SELECT)$/.test(fa.tagName)) fa.blur();
     const a = b.dataset.act, sid = b.dataset.s;
     if (a === 'sync') { syncInfo(); return; }
+    if (a === 'theme') { thmMenu(document.getElementById('thmMenu').hidden); return; }
+    if (a === 'setthm') { setThm(b.dataset.v); return; }
+    buzz();
+    if (['none', 'confirm', 'okdec', 'pick'].includes(a) || (a === 'lms' && ['pub', 'seen'].includes(b.dataset.v))) celebrate(b.closest('.card'));
+    else holdUntil = 0; // another tap shows its result right away
     setTimeout(() => api.bump(), 0);
     if (!['rdel', 'adel', 'delS'].includes(a)) delArm = null;
     const r = meRep();
@@ -754,7 +831,7 @@ function wire() {
       }
       case 'flashx': flash = null; break;
       case 'sumreset': sumEdit = null; break;
-      case 'atab': aTab = b.dataset.t; LS.set('atab', aTab); window.scrollTo(0, 0); break;
+      case 'atab': aTab = b.dataset.t; LS.set('atab', aTab); if (location.hash && location.hash !== '#admin' && location.hash !== '#rep') location.hash = '#admin'; window.scrollTo(0, 0); break;
       case 'addopen': addOpen = !addOpen; break;
       case 'addS': {
         const w = document.getElementById('aW').value, d = document.getElementById('aD').value || TMR(), h = document.getElementById('aH').value || '08:30';
