@@ -110,6 +110,8 @@ ok2(!$('details[data-k=mytree] .tree .tk'), 'the admins are not written on the t
 click('[data-act=pet][data-p=cat]');
 await until(() => !!$('details[data-k=mytree] .tree .pet.me') && $('details[data-k=mytree] .tree .pn.me').textContent === 'إنت', 'the picked cat sits under the tree marked as theirs');
 ok2($('[data-act=pet][data-p=cat]').getAttribute('aria-pressed') === 'true', 'the cat shows as picked');
+click('[data-act=pet][data-p=owl]');
+await until(() => !!$('details[data-k=mytree] .tree .pet.perch.me') && !$('details[data-k=mytree] .tree .pn.me'), 'a bird perches on the leader\'s branch instead of the lawn');
 const nb = $('[data-act=none]'); const before = ui._S.entries.length; click('[data-act=none]');
 await until(() => ui._S.entries.length === before + 1, 'rep taps "no change" and it is saved');
 { const sidU = nb.dataset.s; await until(() => !!$('[data-act=undonone][data-s="' + sidU + '"]'), 'rep sees a button to take back the "no change"');
