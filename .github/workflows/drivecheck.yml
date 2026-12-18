@@ -12,5 +12,5 @@ jobs:
       - run: |
           U=$(grep -o 'https://script.google.com/macros/s/[^"]*' docs/config.js)
           A=$(curl -sL "$U?id=bad"); echo "GET bad id: $A"
-          B=$(curl -sL -X POST -H 'Content-Type: text/plain' --data '{"token":"a.eyJzdWIiOiJub2JvZHkxMjMifQ.c","data":"aGk=","name":"x","type":"text/plain"}' "$U"); echo "POST fake sign-in: $B"
+          B=$(curl -sL -H 'Content-Type: text/plain' --data '{"token":"a.eyJzdWIiOiJub2JvZHkxMjMifQ.c","data":"aGk=","name":"x","type":"text/plain"}' "$U"); echo "POST fake sign-in: $B"
           echo "$A" | grep -q '"err":"id"' && echo "$B" | grep -q '"err":"auth"'
