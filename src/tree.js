@@ -1,4 +1,4 @@
-// The batch tree: the trunk, one branch per teaching group, one leaf per leader, thank-you flowers, and the pets on the lawn.
+// The batch tree: the trunk, one branch per teaching group, one leaf per leader, thank-you flowers, and the pets in their own spots around it.
 import { PETS } from './logic.js';
 
 const f1 = n => n.toFixed(1);
@@ -36,6 +36,13 @@ const P_ART = {
   duck: '<path d="M-2.5 0H.5M2 0H5" stroke="#ff8c1a" stroke-width="1.4" stroke-linecap="round"/><path d="M8-7L11.5-9.4L10.4-5Z" fill="#f0b800"/><ellipse cx="1" cy="-6" rx="8" ry="5.6" fill="#ffd23f"/><circle cx="-4" cy="-13" r="4.6" fill="#ffd23f"/><ellipse cx="-9.4" cy="-12.3" rx="2.8" ry="1.4" fill="#ff8c1a"/><path d="M0-8C4-9 7-7 7-4C4-4 1-5 0-8Z" fill="#f0b800"/>' + eye(-4.6, -14, .9),
 };
 export const petSvg = k => P_ART[k] || '';
+// Poses for the pets' own spots in the scene.
+const CAT_SCRATCH = '<path d="M-3-3C-9-4-11-10-8-14" fill="none" stroke="#c9761e" stroke-width="2.4" stroke-linecap="round"/><ellipse cy="-8" rx="4.8" ry="8.4" transform="rotate(24 0 -8)" fill="#f2a03d"/><ellipse cx="1" cy="-8" rx="2.4" ry="5" transform="rotate(24 1 -8)" fill="#ffd9a8"/><path d="M3-13L9.4-15.6M3.4-9.6L9.8-11.2" stroke="#f2a03d" stroke-width="2.4" stroke-linecap="round"/><circle cx="9.8" cy="-15.8" r="1.4" fill="#ffd9a8"/><circle cx="10.2" cy="-11.3" r="1.4" fill="#ffd9a8"/><path d="M2.4-21.2L2.6-26.4L5.6-22.6ZM6.2-22.4L9-26L9.4-20.8Z" fill="#f2a03d"/><circle cx="5.4" cy="-18.4" r="4.9" fill="#f2a03d"/>' + eye(7.4, -19, .95) + '<path d="M9.8-17.4L10.6-16.8L9.8-16.4Z" fill="#e86a6a"/><path d="M11.4-19l2.6 3.6M12.6-20.4l2.6 3.6M13.8-21.8l2.6 3.6" class="scr"/>';
+const BALL = '<circle cx="13" cy="-3.2" r="3.2" fill="#e8455f"/><path d="M10.4-4.6C12-3 14-3 15.6-4.6" fill="none" stroke="#fff" stroke-width=".9"/>';
+const TALLGRASS = '<path d="M-10 0l1-8 1.2 8M8 0l1.2-9.5 1.2 9.5M-5 0l.8-6 .9 6M3 0l.6-5 .8 5" class="gt"/>';
+const SEED = '<ellipse cx="11" cy="-1.6" rx="2.4" ry="1.4" fill="#4a4038"/><path d="M9.4-1.6H12.6" stroke="#e9e2d4" stroke-width=".5"/>';
+const ROCK = '<ellipse cy="2" rx="14" ry="4.6" fill="#8c909c"/><ellipse cx="-3" cy=".6" rx="6" ry="1.6" fill="#b4b8c2"/>';
+const SWIM = '<ellipse cy="-2.6" rx="12" ry="2.4" class="rip"/>';
 const BIRDS = new Set(['bird', 'owl', 'crow', 'eagle']);
 // A soft cloud of leaves behind a branch: overlapping circles drawn as one shape, with a lighter top.
 function cloud(cx, cy, rx, ry) {
@@ -70,6 +77,14 @@ export function makeTree({ esc, wA, C }) {
     const SL = [[1, 0], [.62, -1], [.8, 1], [.3, -1], [.48, 1], [.14, 1]];
     let canopy = '', br = '', tw = '', lv = '', lab = '', perch = '';
     const boxes = [];
+    // Where each pet lives: birds on branches, the first owl in a hollow of the trunk, the first eagle on the treetop,
+    // cats scratching the trunk, ducks swimming and turtles at the lake, and the rest on the grass.
+    const spot = {}, cnt = {};
+    leaves.forEach(r => {
+      if (!P_ART[r.p]) return;
+      const k = r.p, n = cnt[k] = (cnt[k] || 0) + 1;
+      spot[r.id] = k === 'owl' && n === 1 ? 'hollow' : k === 'eagle' && n === 1 ? 'top' : BIRDS.has(k) ? 'perch' : 'ground';
+    });
     BR.forEach(([sd, y], i) => {
       const t = i + 1, mine = leaves.filter(x => x.t === t), len = 92 + Math.min(6, mine.length) * 5;
       const p0 = [X - sd * 2, y + 4], p1 = [X + sd * len, y - 48], c = [X + sd * len * .55, y + 6];
@@ -85,7 +100,7 @@ export function makeTree({ esc, wA, C }) {
         const lev = r.l || 0, sc = .5 + .1 * lev, tl = 14 + 3 * lev, isMe = !!me && r.id === me;
         const B = [P[0] + d[0] * tl, P[1] + d[1] * tl], M = [P[0] + d[0] * tl * .5 + T[0] * 2, P[1] + d[1] * tl * .5 + T[1] * 2];
         // A bird the leader picked perches on the top of their branch, just past their own twig.
-        if (BIRDS.has(r.p)) {
+        if (spot[r.id] === 'perch') {
           let sb = Math.min(.95, st + .13);
           for (let k = 0; k < 6 && used.some(u => Math.abs(u - sb) < .15); k++) sb = sb + .15 > .97 ? Math.max(.1, sb - .45) : sb + .15;
           used.push(sb);
@@ -115,30 +130,61 @@ export function makeTree({ esc, wA, C }) {
         }
       });
     });
-    // The lawn under the tree, where each leader's pet sits, in group order.
-    const pets = leaves.filter(r => P_ART[r.p] && !BIRDS.has(r.p));
-    let lawn = '', extra = 0;
-    if (pets.length) {
-      const slot = names ? 46 : 32, per = Math.floor(372 / slot), rh = names ? 42 : 32, rows = Math.ceil(pets.length / per);
-      extra = rows * rh + 14;
-      let tuft = '';
-      for (let x = 20; x < 384; x += 17) tuft += 'M' + x + ' ' + (H - 3) + 'l2-7 1.4 6 2.2-8 1.2 9';
-      lawn = '<rect x="8" y="' + (H - 4) + '" width="384" height="' + (extra + 2) + '" rx="16" fill="url(#lwn)"/><path d="' + tuft + '" class="gt"/>';
-      pets.forEach((r, i) => {
-        const row = Math.floor(i / per), inRow = Math.min(per, pets.length - row * per), col = i - row * per;
-        const x = X - (col - (inRow - 1) / 2) * slot, y = H + 24 + row * rh + (col % 2 ? 2 : 0), isMe = !!me && r.id === me;
-        const who = isMe && mode === 'rep' ? 'إنت' : names ? (r.name || '') : '';
-        lawn += '<g class="pet' + (isMe ? ' me' : '') + '" transform="translate(' + f1(x) + ' ' + y + ')' + (col % 2 ? ' scale(-1 1)' : '') + '" role="img" aria-label="' + esc(PETS[r.p] + (who && who !== 'إنت' ? ' ' + who : '')) + '"><ellipse cy="1" rx="9" ry="2" class="sh"/>' + P_ART[r.p] + '</g>';
-        if (who) lawn += '<text x="' + f1(x) + '" y="' + (y + 14) + '" class="pn' + (isMe ? ' me' : '') + '">' + esc(who) + '</text>';
-      });
-    }
+    // The ground under the tree: a grassy hill, a small lake with reeds and a lily pad, and the pets in their places.
+    const G = H, SH = 158;
+    let rnd = 7; const rr = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+    let blades = '', blades2 = '', dots = '';
+    for (let x = 4; x < 398; x += 5 + rr() * 5) { const y = G - 6 + 10 * Math.pow((x - 200) / 200, 2), h = 5 + rr() * 7; (rr() < .5 ? (blades += 'M' + f1(x) + ' ' + f1(y + 3) + 'q' + f1(1 + rr() * 2) + ' -' + f1(h * .6) + ' ' + f1(rr() * 3 - .5) + ' -' + f1(h)) : (blades2 += 'M' + f1(x) + ' ' + f1(y + 3) + 'q' + f1(-1 - rr() * 2) + ' -' + f1(h * .6) + ' ' + f1(-rr() * 3 + .5) + ' -' + f1(h))); }
+    for (let i = 0; i < 26; i++) { const x = 8 + rr() * 384, y = G + 14 + rr() * (SH - 20); if (Math.pow((x - 296) / 92, 2) + Math.pow((y - G - 66) / 34, 2) < 1) continue; const h = 4 + rr() * 4; blades2 += 'M' + f1(x) + ' ' + f1(y) + 'l1.2-' + f1(h) + ' 1 ' + f1(h) + 'M' + f1(x + 3) + ' ' + f1(y) + 'l.8-' + f1(h * .7) + ' .9 ' + f1(h * .7); }
+    for (let i = 0; i < 14; i++) { const x = 10 + rr() * 380, y = G + 16 + rr() * (SH - 26); if (Math.pow((x - 296) / 96, 2) + Math.pow((y - G - 66) / 38, 2) < 1) continue; dots += '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="1.6" fill="' + ['#fff', '#ffd23f', '#ff9ec0', '#c9a4ff'][i % 4] + '"/>'; }
+    const LX = 296, LY = G + 66;
+    let ground = '<path d="M0 ' + (G + 6) + 'C80 ' + (G - 12) + ' 150 ' + (G - 10) + ' 200 ' + (G - 10) + 'C270 ' + (G - 10) + ' 330 ' + (G - 12) + ' 400 ' + (G + 4) + 'V' + (G + SH) + 'H0Z" fill="url(#lwn)"/>' +
+      '<path d="' + blades + '" class="gt"/><path d="' + blades2 + '" class="gt2"/>' + dots +
+      '<ellipse cx="' + LX + '" cy="' + LY + '" rx="90" ry="32" class="shore"/><ellipse cx="' + LX + '" cy="' + LY + '" rx="84" ry="28" fill="url(#wtr)"/>' +
+      '<ellipse cx="' + (LX - 30) + '" cy="' + (LY - 12) + '" rx="26" ry="4" class="wh"/><path d="M' + (LX + 20) + ' ' + (LY + 14) + 'q8-3 16 0M' + (LX - 50) + ' ' + (LY + 8) + 'q7-3 14 0M' + (LX + 40) + ' ' + (LY - 6) + 'q6-2.4 12 0" class="rip"/>' +
+      '<g transform="translate(' + (LX + 50) + ' ' + (LY + 12) + ')"><path d="M0 0L9-3A9.5 4.2 0 1 1 9 2Z" fill="#4f9a3a"/><circle cx="-2" cy="-2" r="2.2" fill="#ff9ec0"/><circle cx="-2" cy="-2" r=".9" fill="#ffd23f"/></g>' +
+      ['M' + (LX - 86) + ' ' + (LY + 6), 'M' + (LX + 82) + ' ' + (LY - 4)].map((m, i) => '<path d="' + m + 'q-1-14 1-24m4 24q1-11-1-19m-8 19q-2-9 0-15" class="reed"/>' + '<rect x="' + ((i ? LX + 82 : LX - 86) - .8) + '" y="' + ((i ? LY - 4 : LY + 6) - 26) + '" width="3.4" height="8" rx="1.7" fill="#7a5232"/>').join('');
+    const slots = {
+      duck: [[LX - 44, LY - 4], [LX + 48, LY - 6], [LX + 2, LY + 14]],
+      turtle: [[LX + 2, LY - 12, 'rock'], [LX - 70, LY + 46], [LX + 80, LY + 46]],
+      cat: [[166, G + 2, 'scratch'], [234, G + 2, 'scratchR']],
+      dog: [[64, G + 62], [20, G + 100]],
+      rabbit: [[108, G + 100], [64, G + 138]],
+      hamster: [[124, G + 24], [268, G + 22]],
+      any: [[20, G + 24], [316, G + 22], [64, G + 24], [360, G + 24], [108, G + 62], [152, G + 62], [20, G + 62], [300, G + 138], [64, G + 100], [152, G + 100], [256, G + 138], [20, G + 138], [344, G + 138], [108, G + 138], [152, G + 138], [196, G + 138]],
+    };
+    const placed = [], free = ([x, y]) => !placed.some(([a, b]) => Math.abs(a - x) < 40 && Math.abs(b - y) < 30);
+    let pets = '';
+    const label = (x, y, r, isMe) => { const who = isMe && mode === 'rep' ? 'إنت' : names ? (r.name || '') : ''; return who ? '<text x="' + f1(x) + '" y="' + f1(y) + '" class="pn' + (isMe ? ' me' : '') + '">' + esc(who) + '</text>' : ''; };
+    const aria = r => ' role="img" aria-label="' + esc(PETS[r.p] + (names && r.name ? ' ' + r.name : '')) + '"';
+    let hollow = '', top = '';
+    leaves.forEach((r, i) => {
+      const isMe = !!me && r.id === me, k = r.p, cls = 'pet' + (isMe ? ' me' : '');
+      if (spot[r.id] === 'hollow') {
+        hollow = '<ellipse cx="200" cy="300" rx="8" ry="10" class="hol"/><g class="' + cls + '" transform="translate(200 307) scale(.72)"' + aria(r) + '>' + P_ART.owl + '</g><path d="M191.6 304Q200 311 208.4 304" class="lip"/>' + label(200, 322, r, isMe);
+        return;
+      }
+      if (spot[r.id] === 'top') { top = '<g class="' + cls + '" transform="translate(200 90)"' + aria(r) + '>' + P_ART.eagle + '</g>' + label(200, 62, r, isMe); return; }
+      if (spot[r.id] !== 'ground') return;
+      const sl = (slots[k] || []).find(free) || slots.any.find(free) || [20 + (i * 37) % 360, G + 26 + (i * 31) % 98];
+      placed.push(sl);
+      const [x, y, how] = sl, flip = how === 'scratchR' || (!how && i % 2);
+      let art = P_ART[k], under = '<ellipse cy="1" rx="9" ry="2" class="sh"/>';
+      if (how === 'scratch' || how === 'scratchR') art = CAT_SCRATCH;
+      else if (k === 'duck' && slots.duck.includes(sl)) { art = '<g clip-path="url(#wl)">' + art + '</g>' + SWIM; under = ''; }
+      else if (how === 'rock') under = ROCK;
+      else if (k === 'dog') art += BALL;
+      else if (k === 'rabbit') art += TALLGRASS;
+      else if (k === 'hamster') art += SEED;
+      pets += '<g class="' + cls + '" transform="translate(' + f1(x) + ' ' + f1(y) + ')' + (flip ? ' scale(-1 1)' : '') + '"' + aria(r) + '>' + under + art + '</g>' + label(x, y + 13, r, isMe);
+    });
     const cr = 30 + Math.min(30, leaves.length * 2), crown = cloud(X, 96, cr * 1.1, cr);
     const trunk = '<path d="M164 ' + (H - 8) + 'C180 ' + (H - 22) + ' 186 450 188 380C190 300 193 200 196 98Q200 82 204 98C207 200 210 300 212 380C214 450 220 ' + (H - 22) + ' 236 ' + (H - 8) + 'Z" class="tr"/>' +
       '<path d="M172 ' + (H - 9) + 'C164 ' + (H - 9) + ' 154 ' + (H - 5) + ' 146 ' + (H - 1) + 'C158 ' + (H - 2) + ' 170 ' + (H - 3) + ' 180 ' + (H - 12) + 'ZM228 ' + (H - 9) + 'C236 ' + (H - 9) + ' 246 ' + (H - 5) + ' 256 ' + (H - 1) + 'C243 ' + (H - 2) + ' 230 ' + (H - 3) + ' 220 ' + (H - 12) + 'Z" class="rt"/>' +
       '<path d="M196 ' + (H - 30) + 'C194 440 197 400 196 350M204 450C206 410 203 370 205 320M197 300C199 260 197 220 198 170M203 240C204 200 202 160 202 120M192 ' + (H - 20) + 'C189 470 191 450 190 420" class="bk"/>' +
-      '<ellipse cx="203" cy="330" rx="2.6" ry="4.6" class="kn"/>';
-    return '<svg class="tree" viewBox="0 -40 400 ' + (H + 40 + extra) + '" role="img" aria-label="شجرة الدفعة: كل ' + C().ta + ' فرع، وكل ' + C().rep + ' ورقة">' +
-      '<defs><linearGradient id="lwn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="l1"/><stop offset="1" class="l2"/></linearGradient><linearGradient id="tbk" x1="0" x2="1"><stop offset="0" stop-color="#5a3820"/><stop offset=".45" stop-color="#8f6240"/><stop offset=".6" stop-color="#9c6d47"/><stop offset="1" stop-color="#61401f"/></linearGradient></defs>' +
-      '<ellipse cx="' + X + '" cy="' + (H - 8) + '" rx="176" ry="12" class="gr"/>' + lawn + crown + canopy + br + trunk + tw + perch + lv + lab + '</svg>';
+      '<ellipse cx="203" cy="340" rx="2.6" ry="4.6" class="kn"/>';
+    return '<svg class="tree" viewBox="0 -40 400 ' + (H + 40 + SH) + '" role="img" aria-label="شجرة الدفعة: كل ' + C().ta + ' فرع، وكل ' + C().rep + ' ورقة">' +
+      '<defs><clipPath id="wl"><rect x="-20" y="-40" width="40" height="37.4"/></clipPath><radialGradient id="wtr" cx=".45" cy=".4" r=".7"><stop offset="0" class="w1"/><stop offset="1" class="w2"/></radialGradient><linearGradient id="lwn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="l1"/><stop offset="1" class="l2"/></linearGradient><linearGradient id="tbk" x1="0" x2="1"><stop offset="0" stop-color="#5a3820"/><stop offset=".45" stop-color="#8f6240"/><stop offset=".6" stop-color="#9c6d47"/><stop offset="1" stop-color="#61401f"/></linearGradient></defs>' +
+      ground + crown + canopy + br + trunk + hollow + pets + tw + perch + top + lv + lab + '</svg>';
   };
 }

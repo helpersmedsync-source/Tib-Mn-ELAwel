@@ -108,10 +108,11 @@ ok2(!!$('details[data-k=mytree] .tree .nm.me') && $('details[data-k=mytree] .tre
 ok2(W.document.querySelectorAll('details[data-k=mytree] [data-act=pet]').length === 10, 'the leader can pick from 10 pets');
 ok2(!$('details[data-k=mytree] .tree .tk'), 'the admins are not written on the trunk anymore');
 click('[data-act=pet][data-p=cat]');
-await until(() => !!$('details[data-k=mytree] .tree .pet.me') && $('details[data-k=mytree] .tree .pn.me').textContent === 'إنت', 'the picked cat sits under the tree marked as theirs');
+await until(() => !!$('details[data-k=mytree] .tree .pet.me') && $('details[data-k=mytree] .tree .pn.me').textContent === 'إنت', 'the picked cat scratches the trunk, marked as theirs');
 ok2($('[data-act=pet][data-p=cat]').getAttribute('aria-pressed') === 'true', 'the cat shows as picked');
 click('[data-act=pet][data-p=owl]');
-await until(() => !!$('details[data-k=mytree] .tree .pet.perch.me') && !$('details[data-k=mytree] .tree .pn.me'), 'a bird perches on the leader\'s branch instead of the lawn');
+await until(() => !!$('details[data-k=mytree] .tree .pet.me[aria-label^="بومة"]') && !!$('details[data-k=mytree] .tree .hol'), 'the first owl sits in the hollow of the trunk');
+ok2(!!$('details[data-k=mytree] .tree [fill="url(#wtr)"]'), 'the lake shows under the tree');
 const nb = $('[data-act=none]'); const before = ui._S.entries.length; click('[data-act=none]');
 await until(() => ui._S.entries.length === before + 1, 'rep taps "no change" and it is saved');
 { const sidU = nb.dataset.s; await until(() => !!$('[data-act=undonone][data-s="' + sidU + '"]'), 'rep sees a button to take back the "no change"');
