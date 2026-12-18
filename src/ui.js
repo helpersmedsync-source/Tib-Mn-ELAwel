@@ -265,37 +265,79 @@ function taskCard(s, r) {
 // ---------- tree ----------
 const LEAF = 'M0 0C9-8 11-22 0-34C-11-22-9-8 0 0Z';
 const GREENS = ['#cfe3a0', '#a9d16f', '#84bf4f', '#5ea63b', '#3f8c2f', '#2b7024'];
-function flower(x, y) { return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')">' + [0, 72, 144, 216, 288].map(a => '<circle r="3.4" cx="' + (4 * Math.cos(a * Math.PI / 180)).toFixed(1) + '" cy="' + (4 * Math.sin(a * Math.PI / 180)).toFixed(1) + '" fill="#ff8fb1"/>').join('') + '<circle r="2.3" fill="#ffd23f"/></g>'; }
+const f1 = n => n.toFixed(1);
 // Take back a thank-you flower given by mistake.
 function unflowerHtml() {
   const got = REPS().filter(r => (r.flowers || 0) > 0);
   if (!got.length) return '';
   return '<details data-k="unflw"' + det('unflw') + '><summary class="sm">إديت وردة بالغلط؟ شيلها</summary><div class="row">' + got.map(r => '<button class="btn ghost" data-act="unflw" data-r="' + r.id + '">شيل وردة من ' + esc(fn(r)) + ' (' + r.flowers + ')</button>').join('') + '</div></details>';
 }
-function liveLeaves() { return REPS().slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => ({ id: r.id, name: fn(r), t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(3, r.flowers || 0) })); }
+function liveLeaves() { return REPS().slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => ({ id: r.id, name: fn(r), t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: r.flowers || 0 })); }
+const EMPTY_TREE = () => '<div class="empty"><svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="82" rx="46" ry="5" fill="var(--line)"/><path d="M60 82V48" stroke="#7a5232" stroke-width="5" stroke-linecap="round"/><path d="M60 52C46 50 36 40 36 26C50 26 60 36 60 52Z" fill="#84bf4f"/><path d="M60 46C72 44 84 34 84 18C70 18 60 30 60 46Z" fill="#5ea63b"/></svg><b>الشجرة لسه بتبدأ</b><p class="sm mute">أول ما ' + C().reps + ' يسجلوا، هيطلع ورقهم هنا.</p></div>';
+// Five kinds of thank-you flowers, so many flowers on one leaf don't all look the same.
+function flower(k, x, y) {
+  const g = b => '<g transform="translate(' + f1(x) + ' ' + f1(y) + ')">' + b + '</g>';
+  const ring = (n, r, d, fill) => Array.from({ length: n }, (_, i) => { const a = i * 2 * Math.PI / n; return '<circle r="' + r + '" cx="' + f1(d * Math.cos(a)) + '" cy="' + f1(d * Math.sin(a)) + '" fill="' + fill + '"/>'; }).join('');
+  switch (k % 5) {
+    case 0: return g(ring(5, 3.2, 3.8, '#ff8fb1') + '<circle r="2.2" fill="#ffd23f"/>');
+    case 1: return g(ring(8, 2, 4.2, '#ffd23f') + '<circle r="2.4" fill="#8a5a1c"/>');
+    case 2: return g('<path d="M-4 -1C-4 4 4 4 4 -1L2.6 -5L1.3 -2L0 -6L-1.3 -2L-2.6 -5Z" fill="#b57bff"/>');
+    case 3: return g('<circle r="4.6" fill="#e8455f"/><path d="M-2.4 0A2.4 2.4 0 1 1 1 2" fill="none" stroke="#a8183a" stroke-width="1.2"/>');
+    default: return g(ring(8, 2.1, 4, '#ffffff') + '<circle r="2.2" fill="#ffb02e"/>');
+  }
+}
 function treeSvg(leaves, mode, me) {
-  if (!leaves.length) return '<div class="empty"><svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="82" rx="46" ry="5" fill="var(--line)"/><path d="M60 82V48" stroke="#7a5232" stroke-width="5" stroke-linecap="round"/><path d="M60 52C46 50 36 40 36 26C50 26 60 36 60 52Z" fill="#84bf4f"/><path d="M60 46C72 44 84 34 84 18C70 18 60 30 60 46Z" fill="#5ea63b"/></svg><b>الشجرة لسه بتبدأ</b><p class="sm mute">أول ما ' + C().reps + ' يسجلوا، هيطلع ورقهم هنا.</p></div>';
-  const E = [[50, 132], [104, 76], [180, 50], [256, 76], [310, 132]];
-  const OFF = [[-16, -2, -38], [16, -6, 34], [0, -24, 0], [-32, -22, -55], [32, -26, 52], [0, -44, 0]];
-  let br = '', lv = '';
-  E.forEach(([ex, ey], i) => {
-    const t = i + 1;
-    br += '<path d="M180 186Q' + ((180 + ex) / 2) + ' ' + ((ey + 186) / 2 + 18) + ' ' + ex + ' ' + ey + '" class="br"/>';
-    if (mode === 'admin') br += '<text x="' + ex + '" y="' + (ey + 28) + '" class="tl">' + t + ' و' + (t + 5) + '</text>';
-    leaves.filter(x => x.t === t).forEach((r, j) => {
-      const [dx, dy, rot] = OFF[j % 6]; const lx = ex + dx, ly = ey + dy, lev = r.l || 0, sc = .6 + .13 * lev, mine = !!me && r.id === me;
-      const rad = rot * Math.PI / 180, tx = lx + 34 * sc * Math.sin(rad), ty = ly - 34 * sc * Math.cos(rad);
-      const fls = Math.min(3, r.f || 0); let f = ''; for (let k = 0; k < fls; k++) f += flower(tx + (k - (fls - 1) / 2) * 9, ty - 3);
-      const act = mode === 'admin' || mine;
-      lv += '<g class="leaf' + (mine ? ' me' : '') + '"' + (act ? ' data-act="leaf" data-r="' + r.id + '" role="button" tabindex="0" aria-label="ورقة ' + esc(r.name || '') + '"' : '') + '>' +
-        '<path d="' + LEAF + '" transform="translate(' + lx + ' ' + ly + ') rotate(' + rot + ') scale(' + sc.toFixed(2) + ')" fill="' + GREENS[lev] + '" stroke="' + (mine ? '#ff6a3d' : '#2b7024') + '" stroke-width="' + (mine ? 3 : 1) + '" vector-effect="non-scaling-stroke"/>' + f +
-        (mode === 'admin' ? '<text x="' + lx + '" y="' + (ly + 13) + '" class="nm">' + esc(r.name) + '</text>' : mine ? '<text x="' + lx + '" y="' + (ly + 14) + '" class="nm me">إنت</text>' : '') + '</g>';
+  if (!leaves.length) return EMPTY_TREE();
+  const H = 520, X = 200, names = mode !== 'batch';
+  // Branch k for helpers' group k: alternate right and left up the trunk.
+  const BR = [[1, 430], [-1, 350], [1, 270], [-1, 190], [1, 120]];
+  const q = (p0, c, p1, t) => [(1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0], (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]];
+  const qd = (p0, c, p1, t) => { const dx = 2 * (1 - t) * (c[0] - p0[0]) + 2 * t * (p1[0] - c[0]), dy = 2 * (1 - t) * (c[1] - p0[1]) + 2 * t * (p1[1] - c[1]), m = Math.hypot(dx, dy); return [dx / m, dy / m]; };
+  const rot = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+  const SL = [[1, 0], [.62, -1], [.8, 1], [.3, -1], [.48, 1], [.14, 1]];
+  let canopy = '', br = '', tw = '', lv = '', lab = '';
+  const boxes = [];
+  const total = leaves.length;
+  BR.forEach(([sd, y], i) => {
+    const t = i + 1, mine = leaves.filter(x => x.t === t), len = 92 + Math.min(6, mine.length) * 5;
+    const p0 = [X + sd * 8, y], p1 = [X + sd * len, y - 48], c = [X + sd * len * .55, y + 6];
+    if (mine.length) { const m = q(p0, c, p1, .7); canopy += '<ellipse cx="' + f1(m[0]) + '" cy="' + f1(m[1] - 10) + '" rx="' + (62 + mine.length * 6) + '" ry="' + (36 + mine.length * 5) + '" class="cn"/>'; }
+    br += '<path d="M' + p0 + 'Q' + c + ' ' + p1 + '" class="br" style="stroke-width:' + (6 + Math.min(4, mine.length)) + '"/>';
+    if (mode === 'admin') { const a = q(p0, c, p1, .13); br += '<text x="' + f1(a[0]) + '" y="' + f1(a[1] - 12) + '" class="tl">' + t + ' و' + (t + 5) + '</text>'; }
+    mine.forEach((r, j) => {
+      const [st, side] = j < 6 ? SL[j] : [.2 + ((j * .37) % .7), j % 2 ? -1 : 1];
+      const P = q(p0, c, p1, st), T = qd(p0, c, p1, st);
+      let d = T;
+      { const w = side ? .9 : .3, a = rot(T, w), b = rot(T, -w); d = (side <= 0) === (a[1] < b[1]) ? a : b; }
+      const lev = r.l || 0, sc = .5 + .1 * lev, tl = 14 + 3 * lev, isMe = !!me && r.id === me;
+      const B = [P[0] + d[0] * tl, P[1] + d[1] * tl];
+      tw += '<path d="M' + f1(P[0]) + ' ' + f1(P[1]) + 'L' + f1(B[0]) + ' ' + f1(B[1]) + '" class="tw"/>';
+      const deg = Math.atan2(d[0], -d[1]) * 180 / Math.PI, L = 34 * sc, tip = [B[0] + d[0] * L, B[1] + d[1] * L];
+      const n = Math.min(6, r.f || 0), pp = [-d[1], d[0]];
+      let fl = '';
+      for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 8.5, back = Math.abs(o) * .35; fl += flower(k, tip[0] + pp[0] * o - d[0] * back, tip[1] + pp[1] * o - d[1] * back); }
+      if ((r.f || 0) > 6) fl += '<text x="' + f1(tip[0] + d[0] * 9) + '' + '" y="' + f1(tip[1] + d[1] * 9 + 4) + '" class="fn">+' + (r.f - 6) + '</text>';
+      const act = mode === 'admin' || isMe;
+      lv += '<g class="leaf' + (isMe ? ' me' : '') + '"' + (act ? ' data-act="leaf" data-r="' + r.id + '" role="button" tabindex="0" aria-label="ورقة ' + esc(r.name || '') + '"' : '') + '>' +
+        '<path d="' + LEAF + '" transform="translate(' + f1(B[0]) + ' ' + f1(B[1]) + ') rotate(' + f1(deg) + ') scale(' + sc.toFixed(2) + ')" fill="' + GREENS[lev] + '" stroke="' + (isMe ? '#ff6a3d' : '#2b7024') + '" stroke-width="' + (isMe ? 3 : 1) + '" vector-effect="non-scaling-stroke"/>' + fl + '</g>';
+      if (names || isMe) {
+        const txt = isMe && mode === 'rep' ? 'إنت' : (r.name || ''), w = txt.length * 7.4 + 6;
+        let gap = L + (n ? 13 : 9) + ((r.f || 0) > 6 ? 10 : 0), x, yy;
+        // Push a name a little further out while it would sit on another name.
+        for (let k = 0; k < 5; k++) { x = B[0] + d[0] * gap; yy = B[1] + d[1] * gap; if (!boxes.some(b => Math.abs(b[0] - x) < (b[2] + w) / 2 && Math.abs(b[1] - yy) < 15)) break; gap += 11; }
+        boxes.push([x, yy, w]);
+        lab += '<text x="' + f1(x) + '" y="' + f1(yy + 4) + '" class="nm' + (isMe ? ' me' : '') + '">' + esc(txt) + '</text>';
+      }
     });
   });
-  return '<svg class="tree" viewBox="-20 -30 400 330" role="img" aria-label="شجرة الدفعة: ' + wA() + ' الجذع، وكل ' + C().ta + ' فرع، وكل ' + C().rep + ' ورقة">' +
-    '<ellipse cx="180" cy="292" rx="170" ry="9" class="gr"/>' + br + '<path d="M156 294C164 260 168 220 168 184L192 184C192 220 196 260 204 294Z" fill="#7a5232"/>' +
-    '<text x="180" y="272" class="tk">' + esc(wA()) + '</text>' + lv + '</svg>';
+  const crown = '<circle cx="' + X + '" cy="96" r="' + (30 + Math.min(30, total * 2)) + '" class="cn"/>';
+  return '<svg class="tree" viewBox="0 -40 400 ' + (H + 40) + '" role="img" aria-label="شجرة الدفعة: ' + wA() + ' الجذع، وكل ' + C().ta + ' فرع، وكل ' + C().rep + ' ورقة">' +
+    '<ellipse cx="' + X + '" cy="' + (H - 12) + '" rx="170" ry="10" class="gr"/>' + crown + canopy +
+    '<path d="M182 ' + (H - 10) + 'C190 400 193 250 195 100L205 100C207 250 210 400 218 ' + (H - 10) + 'Z" class="tr"/>' +
+    '<path d="M184 ' + (H - 12) + 'Q170 ' + (H - 6) + ' 160 ' + (H - 2) + 'M216 ' + (H - 12) + 'Q230 ' + (H - 6) + ' 242 ' + (H - 2) + '" class="rt"/>' +
+    br + tw + lv + lab + '<text x="' + X + '" y="' + (H - 40) + '" class="tk">' + esc(wA()) + '</text></svg>';
 }
+
 function examRows() {
   const xs = L.exams(C());
   return '<h3 style="margin-top:14px">الامتحانات</h3>' + xs.map((x, i) => '<div class="grid2 exrow"><label class="f">الامتحان<input type="text" maxlength="20" data-in="exn" data-i="' + i + '" value="' + esc(x.n) + '"></label><label class="f">اليوم<input type="date" data-in="exd" data-i="' + i + '" value="' + x.d + '"></label><label class="f">يوم تاني (لو على يومين)<input type="date" data-in="exe" data-i="' + i + '" value="' + (x.e || '') + '"></label><div class="row" style="align-self:end"><button class="btn ghost" data-act="exdel" data-i="' + i + '">شيل</button></div></div>').join('') +
@@ -631,7 +673,7 @@ function render(force) {
   pending = false;
   const v = route();
   document.getElementById('appName').textContent = C().app; document.title = C().app;
-  document.getElementById('who').innerHTML = S.me ? '<button class="demo" data-act="out" style="border:0;color:#fff;cursor:pointer">خروج</button>' : '';
+  document.getElementById('who').innerHTML = S.me ? '<button class="demo" data-act="out" style="cursor:pointer">خروج</button>' : '';
   let html;
   if (v === 'batch') html = vBatch();
   else if (S.owner === undefined || (S.user === undefined)) html = SKEL;
