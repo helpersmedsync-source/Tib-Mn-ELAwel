@@ -249,7 +249,7 @@ const it = items.find(i => i.id === 's_' + s1.id);
 ok(it && it.items.length === 2 && !JSON.stringify(it).includes('أحمد'), 'confirmed change shows on the batch page, no rep names');
 ok(await pub.getFileBlob(f.id).then(b => b.size === 2_000_000), 'its voice note is now readable by anyone with the page');
 const tr = (await get(pub, 'pub', 'tree')).data();
-ok(tr.L.length === 10 && !JSON.stringify(tr).includes('أحمد'), 'tree has 10 leaves and no names');
+ok(tr.L.length === 10 && tr.L.some(x => x.n === 'أحمد'), 'tree has 10 leaves with the leaders\' first names');
 await allowed(adm.setLms(lm.id, 'pub'), 'admin publishes the LMS item');
 await allowed(adm.decide(ss[1].id, { none: false, txt: 'المحاضرة في مدرج 2' }), 'admin publishes their own change');
 await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY, { force: true });

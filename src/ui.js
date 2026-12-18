@@ -539,7 +539,7 @@ function vBatch() {
     '<label class="f" style="display:flex;gap:8px;align-items:end;padding-bottom:10px"><input type="checkbox" data-in="only" ' + (only ? 'checked' : '') + ' style="width:22px;height:22px">اللي يخصني بس</label></div></section>' + strip() +
     (lp.length ? '<h2>محاضرات ومن الـ LMS</h2>' + lp.map(l => '<article class="card"><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">' + rel(l.d) + '</div><p>' + esc(l.txt) + '</p>' + linksHtml(l) + attHtml(l.files) + '</article>').join('') : '') +
     (list || '<div class="card mute">مفيش تغييرات' + (only && g ? ' تخص ' + g : '') + ' لحد دلوقتي.</div>') +
-    '<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, ...x })), 'batch') + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
+    '<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, name: x.n || '', ...x })), 'batch') + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
 }
 
 // ---------- routing and render ----------

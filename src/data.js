@@ -309,7 +309,7 @@ export function makeApi(app, auth, db, opts = {}) {
       if (!L.sameShown(p, have[id])) for (const f of L.pubFiles(p)) if (!marked.has(f.id)) { marked.add(f.id); jobs.push(updateDoc(R('files', f.id), { pub: true }).catch(() => marked.delete(f.id))); }
     const P = L.pageList(want);
     const leaves = live.slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true }))
-      .map(r => ({ t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(20, r.flowers || 0), ...(L.PETS[r.pet] ? { p: r.pet } : {}) }));
+      .map(r => ({ n: (r.name || '').trim().split(/\s+/)[0] || '', t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(20, r.flowers || 0), ...(L.PETS[r.pet] ? { p: r.pet } : {}) }));
     const tr = S.tree || {};
     if (L.canon(leaves) !== L.canon(tr.L || []) || !Array.isArray(tr.P) || L.canon(P.map(p => { const { at, ...r } = p; return r; })) !== L.canon(tr.P.map(p => { const { at, ...r } = p; return r; }))) {
       // At most one page write per phone every 2 minutes, so phones that see things a little differently can't keep rewriting it.

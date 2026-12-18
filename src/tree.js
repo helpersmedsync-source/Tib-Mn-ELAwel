@@ -56,7 +56,7 @@ export function makeTree({ esc, wA, C }) {
   const EMPTY_TREE = () => '<div class="empty"><svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="82" rx="46" ry="5" fill="var(--line)"/><path d="M60 82V48" stroke="#7a5232" stroke-width="5" stroke-linecap="round"/><path d="M60 52C46 50 36 40 36 26C50 26 60 36 60 52Z" fill="#84bf4f"/><path d="M60 46C72 44 84 34 84 18C70 18 60 30 60 46Z" fill="#5ea63b"/></svg><b>الشجرة لسه بتبدأ</b><p class="sm mute">أول ما ' + C().reps + ' يسجلوا، هيطلع ورقهم هنا.</p></div>';
   return function treeSvg(leaves, mode, me) {
     if (!leaves.length) return EMPTY_TREE();
-    const H = 520, X = 200, names = mode !== 'batch';
+    const H = 520, X = 200, names = true;
     // Branch k for helpers' group k: alternate right and left up the trunk.
     const BR = [[1, 430], [-1, 350], [1, 270], [-1, 190], [1, 120]];
     const q = (p0, c, p1, t) => [(1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0], (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]];

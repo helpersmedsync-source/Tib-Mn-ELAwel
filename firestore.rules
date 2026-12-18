@@ -55,7 +55,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Tree for the open batch page: leaf sizes and flowers, no names.
+    // Tree for the open batch page: leaders' first names, leaf sizes, flowers and pets.
     match /pub/tree {
       allow read: if true;
       allow write: if isMember();
