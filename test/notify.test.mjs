@@ -21,6 +21,9 @@ ok(L.status(lec, [e('a1', 'lec', 'r1', 'change', 'x'), e('a2', 'lec', 'r3', 'con
 ok(L.status(lec, [e('a1', 'lec', 'r1', 'change', 'x'), e('a2', 'lec', 'r3', 'confirm'), e('a3', 'lec', 'r4', 'confirm')], { hold: true }, today, 3) === 'pub', 'all three agree → published even after "wait"');
 ok(L.status(lab, [e('b1', 'lab', 'r1', 'change', 'x'), e('b2', 'lab', 'r2', 'confirm')], null, today, 2) === 'pub', 'lab with two leaders: both agree → published as before');
 ok(L.status(lec, [e('a1', 'lec', 'r1', 'none'), e('a2', 'lec', 'r3', 'confirm')], null, today, 3) === 'none', '"nothing new" from two needs no admin');
+ok(L.status(lec, [e('a1', 'lec', 'r1', 'change', 'x')], null, today, 3) === 'wait', 'one leader alone still waits for a second');
+ok(L.status(lec, [e('a1', 'lec', 'r1', 'change', 'x')], { ok: true }, today, 3) === 'pub', 'admin approves one leader\'s change → published');
+ok(L.status(lec, [e('a1', 'lec', 'r1', 'none')], { ok: true }, today, 3) === 'none', 'admin approves one leader\'s "nothing new"');
 ok(L.owes('ready', [e('a1', 'lec', 'r1', 'change')], 'r4') && !L.owes('ready', [e('a1', 'lec', 'r1', 'change')], 'r1'), 'the rest still owe a confirm while it waits');
 
 // 1. A change on the lecture asks the other two group-A leaders, not the author, not group B, not a removed leader.

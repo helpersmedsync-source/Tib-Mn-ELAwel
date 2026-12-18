@@ -62,7 +62,8 @@ export function status(s, es, dec, today, need) {
   if (!es.length) return s.d > today ? 'later' : 'missing';
   if (es.some(e => e.k === 'differ')) return 'flag';
   const did = new Set(es.map(e => e.r));
-  if (did.size < 2) return 'wait';
+  // An admin can approve what one leader wrote without waiting for a second.
+  if (did.size < 2) return dec && dec.ok ? (es.some(e => e.k === 'change' || e.k === 'add') ? 'pub' : 'none') : 'wait';
   if (!es.some(e => e.k === 'change' || e.k === 'add')) return 'none';
   // need: the ids of the leaders the session belongs to (or just how many).
   const allIn = !need || (Array.isArray(need) ? need.every(id => did.has(id)) : did.size >= need);
