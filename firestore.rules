@@ -61,6 +61,21 @@ service cloud.firestore {
       allow write: if isMember();
     }
 
+    // The batch's thank-you vase: anyone on the open batch page adds one flower at a time,
+    // at most once a second for everyone together and 500 a day.
+    match /pub/vase {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['n', 'dn', 'at'])
+        && request.resource.data.n == 1 && request.resource.data.dn == 1 && request.resource.data.at == request.time;
+      allow update: if request.resource.data.keys().hasOnly(['n', 'dn', 'at'])
+        && request.resource.data.n == resource.data.n + 1
+        && request.resource.data.at == request.time
+        && request.time > resource.data.at + duration.value(1, 's')
+        && ((resource.data.at.date() == request.time.date() && request.resource.data.dn == resource.data.dn + 1 && request.resource.data.dn <= 500)
+          || (resource.data.at.date() != request.time.date() && request.resource.data.dn == 1));
+      allow delete: if false;
+    }
+
     match /members/{uid} {
       allow read: if signed() && (request.auth.uid == uid || isAdmin());
       // The first owner claims the site in the same batch that writes meta/owner.

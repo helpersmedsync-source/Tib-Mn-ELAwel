@@ -51,6 +51,24 @@ go('#settings'); await until(() => text().includes('اسم'), 'settings screen')
 ok2(W.document.querySelectorAll('.exrow').length === 3 && text().includes('الامتحانات'), 'settings list the three exams');
 go('#batch'); await until(() => text().length > 50, 'batch page'); show('batch');
 ok2(!!$('.strip') && $('.strip').textContent.includes('امتحان الـ'), 'countdown shows the nearest exam: ' + ($('.strip') || {}).textContent);
+console.log('Batch page: day order, pets, thank-you vase');
+{ const S = ui._S, T = new Date().toISOString().slice(0, 10), wk = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 1) % 7)); return x.toISOString().slice(0, 10); };
+  const add = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const w0 = wk(T), it = (id, d) => ({ id, kind: 's', ref: id, d, t: '08:30', title: 'Pharma محاضرة', forL: 'جروب A', grp: 'A', ta: null, byAdm: true, txt: 'اتغير المكان', files: [] });
+  S.pubItems = [it('pA', add(w0, 1)), it('pB', w0), it('pC', add(w0, -4))];
+  S.tree = { L: [{ n: 'سارة', t: 1, l: 2, f: 0, p: 'cat' }, { n: 'عمر', t: 2, l: 1, f: 1, p: 'duck' }, { n: 'ليلى', t: 3, l: 0, f: 0 }], P: S.pubItems };
+  ui.render(true);
+  const days = [...W.document.querySelectorAll('.dayh')].map(h => h.textContent), cards = [...W.document.querySelectorAll('[data-act=thx]')].map(b => b.dataset.i);
+  ok2(cards.join() === 'pB,pA,pC' && days.length === 3, 'this week first, its days in order Saturday to Thursday, then last week: ' + cards.join());
+  ok2(W.document.querySelectorAll('.wkh').length === 2 && text().includes('الأسبوع ده') && text().includes('الأسبوع اللي فات'), 'each week has its heading');
+  ok2(!!$('.tree g.pet[aria-label*="قطة"]') && !!$('.tree g.pet[aria-label*="بطة"]'), "the leaders' pets show on the open batch page");
+  ok2(!!$('.tree .vase') && text().includes('مزهرية شكر الدفعة'), 'the empty thank-you vase stands under the tree');
+  const n0 = (S.vase && S.vase.n) || 0;
+  click('[data-act=thx][data-i=pB]');
+  await until(() => (S.vase.n || 0) === n0 + 1 && JSON.parse(W.localStorage.getItem('tib-thx') || '[]').includes('pB'), 'a tap on شكرا puts a flower in the vase');
+  ui.render(true);
+  ok2(!$('[data-act=thx][data-i=pB]') && text().includes('وصلت وردتك') && $('.tree .vase').querySelectorAll('circle').length > 3 && text().includes('شكر من الدفعة'), 'that item now says the flower arrived and the vase shows it');
+  const el = W.document.getElementById('app').firstElementChild; ui.render(); ok2(W.document.getElementById('app').firstElementChild === el, 'an update that changes nothing leaves the screen as it is'); }
 
 console.log('Owner edits a posted lecture note');
 { const { doc: dd, setDoc: sd, collection: cc } = await import('firebase/firestore');

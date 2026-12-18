@@ -2,7 +2,7 @@ import * as L from './logic.js';
 import { readPhoto } from './schedocr.js';
 import { makeTree, leafMini, petSvg } from './tree.js';
 
-const S = { cfg: null, owner: undefined, login: { g: {}, a: {} }, tree: { L: [] }, pubItems: [], user: undefined, me: undefined, reps: [], admins: [], sessions: [], entries: [], lms: [], msgs: [], upd: null, dec: {}, att: {}, codes: {}, loaded: {} };
+const S = { cfg: null, owner: undefined, login: { g: {}, a: {} }, tree: { L: [] }, vase: { n: 0 }, pubItems: [], user: undefined, me: undefined, reps: [], admins: [], sessions: [], entries: [], lms: [], msgs: [], upd: null, dec: {}, att: {}, codes: {}, loaded: {} };
 let api = null;
 export const _S = S;
 
@@ -31,7 +31,7 @@ const meAdm = () => isAdm() ? S.admins.find(a => a.id === S.me.id) : null;
 const meRep = () => S.me && S.me.role === 'rep' ? S.reps.find(r => r.id === S.me.id && !r.off) : null;
 const can = k => { if (isOwner()) return true; const a = meAdm(); return !!(a && a.perms && a.perms[k]); };
 // Settings switches the owner can give each admin. 'names' is the older switch that covered all three kinds of names.
-const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم']];
+const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم'], ['schedph', () => 'يضيف الجدول من صورة']];
 const canN = k => can(k) || can('names');
 const canSet = () => isOwner() || ['app', 'module', 'upd'].some(can) || ['roles', 'anames', 'tan'].some(canN);
 const ents = id => S.entries.filter(e => e.s === id).sort(L.byTime);
@@ -324,7 +324,7 @@ function vRep(asR) {
   const owedT = today.filter(s => !['pub', 'none'].includes(stOf(s)) || L.owes(stOf(s), ents(s.id), who)), doneT = today.filter(s => !owedT.includes(s));
   const inF = xs => !!openF && xs.some(s => s.id === openF.s);
   return strip() + (pv ? notes : '<details class="treecard tmini" data-k="mytree"' + det('mytree', first) + '><summary><svg width="26" height="32" viewBox="-14 -40 28 42" aria-hidden="true">' + leafMini('#5ea63b', '#ff6a3d') + '</svg><span><b>أهلا يا ' + esc(fn(r)) + '</b><span class="meta">' + (fl ? ' · معاك ' + (fl > 1 ? fl + ' ورد' : 'وردة') + ' شكر' : ' · ورقتك بتكبر كل يوم بتسجل فيه') + '</span></span><span class="sm mute tsee">الشجرة</span></summary><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
-    treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p>' + petPick(r) + '</details>' + notes + inbox(r)) +
+    treeSvg(liveLeaves(), 'rep', r.id, S.vase.n) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p>' + petPick(r) + '</details>' + notes + inbox(r)) +
     '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2>' +
     (today.length ? '<div class="prog" role="progressbar" aria-label="اللي خلص من مهام النهارده" aria-valuemin="0" aria-valuemax="' + today.length + '" aria-valuenow="' + (today.length - left) + '"><i style="width:' + Math.round(100 * (today.length - left) / today.length) + '%"></i></div><p class="sm mute">خلصت ' + (today.length - left) + ' من ' + today.length + '</p>' : '') +
     (owedT.length ? owedT.map(s => taskCard(s, r)).join('') : '<div class="card mute">' + (today.length ? 'خلصت كل اللي عليك النهارده، شكرا.' : 'مفيش حاجة عليك النهارده.') + '</div>') +
@@ -522,13 +522,13 @@ function vAdmin() {
     '<label class="f">النوع<select id="aT"><option value="lec">محاضرة</option><option value="lab">عملي</option><option value="gd">GD</option></select></label>' +
     '<label class="f">اليوم<input type="date" id="aD" value="' + TMR() + '"></label>' +
     '<label class="f">الساعة<input type="time" id="aH" value="08:30"></label>' +
-    '<label class="f">لمين<select id="aW"><option>A</option><option>B</option><option>C</option>' + [1, 2, 3, 4, 5].map(t => '<option value="' + t + '">مجموعات ' + t + ' و' + (t + 5) + '</option>').join('') + '</select></label>' +
+    '<label class="f">لمين<select id="aW"><option>A</option><option>B</option><option>C</option>' + [1, 2, 3, 4, 5].map(t => '<option value="' + t + '">مجموعات ' + t + ' و' + (t + 5) + '</option>').join('') + ['A', 'B', 'C'].flatMap(x => ['1-5', '6-10'].map(h => '<option value="' + x + h + '">جروبات ' + L.gsText(L.groupList(x + h)) + '</option>')).join('') + '</select></label>' +
     '<label class="f">المكان<input type="text" id="aR" placeholder="Buss.111"></label></div><div class="row"><button class="btn dk" data-act="addS">ضيف</button></div>' +
-    '<details data-k="bulk" style="margin-top:12px"' + det('bulk', bulkOpen) + '><summary>ضيف جدول أسبوع كامل، من صورة أو نص</summary>' +
-    '<div class="row"><label class="file">' + (ocrBusy ? esc(ocrBusy) : 'ارفع صورة الجدول') + '<input type="file" accept="image/*" data-in="schedphoto"' + (ocrBusy ? ' disabled' : '') + '></label></div>' +
-    (ocrNote ? '<p class="sm" style="background:var(--okbg);padding:8px 10px;border-radius:10px">' + ocrNote + '</p>' : '') + '<p class="sm mute">أو اكتب/الصق بنفسك: سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5)، المكان.</p><textarea id="bulk" data-in="bulktxt" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111">' + esc(bulkTxt) + '</textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>') + '</div>' : '') + ('<h2>الجدول</h2><div class="card"><p class="sm mute">أي حصة هنا بتتوزع لوحدها على ' + wRs() + ' المسؤولين عنها.</p>' +
+    '<details data-k="bulk" style="margin-top:12px"' + det('bulk', bulkOpen) + '><summary>ضيف جدول أسبوع كامل' + (can('schedph') ? '، من صورة أو نص' : '') + '</summary>' +
+    (can('schedph') ? '<div class="row"><label class="file">' + (ocrBusy ? esc(ocrBusy) : 'ارفع صورة الجدول') + '<input type="file" accept="image/*" data-in="schedphoto"' + (ocrBusy ? ' disabled' : '') + '></label></div>' : '') +
+    (ocrNote ? '<p class="sm" style="background:var(--okbg);padding:8px 10px;border-radius:10px">' + ocrNote + '</p>' : '') + '<p class="sm mute">' + (can('schedph') ? 'أو ' : '') + 'اكتب/الصق بنفسك: سطر لكل حصة: اليوم، البداية، النهاية، المادة، النوع (lec أو lab أو gd)، الجروب (A أو B أو C، أو رقم ' + C().ta + ' من 1 لـ 5، أو جروبات زي C1-5 أو A1,2,3,4)، المكان.</p><textarea id="bulk" data-in="bulktxt" dir="ltr" placeholder="' + L.addD(T, 4) + ' 08:30 10:30 Pharma lec A Buss.111">' + esc(bulkTxt) + '</textarea><div class="row"><button class="btn dk" data-act="bulk">ضيفهم</button></div></details></div>') + '</div>' : '') + ('<h2>الجدول</h2><div class="card"><p class="sm mute">أي حصة هنا بتتوزع لوحدها على ' + wRs() + ' المسؤولين عنها.</p>' +
     (upcoming.length ? '<ul class="list">' + upcoming.map(s => '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + rel(s.d) + ' · ' + ft(s.t) + ' · ' + L.forL(s) + ' · ' + esc(s.room) + '</span></span><button class="btn ghost" data-act="delS" data-s="' + s.id + '"' + (delArm === s.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === s.id ? 'متأكد؟' : 'شيل') + '</button></li>').join('') + '</ul>' : '<p class="mute">مفيش حصص جاية في الجدول.</p>'));
-  else if (at === 'sum') body = ('<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" data-in="sum" style="min-height:240px">' + esc(sumEdit !== null ? sumEdit : summary(thanks)) + '</textarea>' + (sumEdit !== null ? '<p class="sm mute">انت معدّل في الملخص، وتعديلك بيفضل زي ما هو لحد ما ترجّعه. <button class="btn ghost" data-act="sumreset">رجّع الملخص التلقائي</button></p>' : '<p class="sm mute">تقدر تعدّل في الكلام قبل ما تنسخه.</p>') + '<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>') + ('<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg(liveLeaves(), 'admin') + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
+  else if (at === 'sum') body = ('<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" data-in="sum" style="min-height:240px">' + esc(sumEdit !== null ? sumEdit : summary(thanks)) + '</textarea>' + (sumEdit !== null ? '<p class="sm mute">انت معدّل في الملخص، وتعديلك بيفضل زي ما هو لحد ما ترجّعه. <button class="btn ghost" data-act="sumreset">رجّع الملخص التلقائي</button></p>' : '<p class="sm mute">تقدر تعدّل في الكلام قبل ما تنسخه.</p>') + '<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>') + ('<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg(liveLeaves(), 'admin', null, S.vase.n) + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
   else body = '<p class="sm mute">هنا بس اللي مستنيك، وأول ما تخلّصه يختفي.</p>' +
     (flagHtml || readyHtml || lmsOpen.length || waits.length ? flagHtml + readyHtml + lmsOpen.map(lmsCard).join('') + ((waits.length ? '<h2>مستني تأكيد زميل</h2><p class="sm mute">تقدر تعتمد كلام ليدر واحد على طول من غير ما تستنى التأكيد.</p>' + waits.map(s => { const es = ents(s.id), ch = es.filter(e => e.k === 'change' || e.k === 'add'), e = ch[ch.length - 1] || es[es.length - 1], nm = esc(fn(rep(e.r))); return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip wait">ليدر واحد بس</span></div><p><b>' + nm + ':</b> ' + esc(ch.length ? ch.map(L.etext).join('. ') : 'مفيش جديد') + '</p>' + attHtml(ch.flatMap(x => x.files || [])) + '<div class="row"><button class="btn dk" data-act="okone" data-s="' + s.id + '" data-n="' + (ch.length ? '' : '1') + '">' + (ch.length ? 'اعتمد كلام ' + nm + ' وانشره' : 'اعتمد إن مفيش جديد') + '</button></div><p class="sm mute">أو استنى لحد ما حد من زمايله يأكد.</p></article>'; }).join('') : '')) : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
     (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '');
@@ -537,24 +537,35 @@ function vAdmin() {
 
 // ---------- open batch page ----------
 const LS = { get: k => { try { return localStorage.getItem('tib-' + k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('tib-' + k, v); } catch (e) {} } };
+// One thank-you per item from each phone; every one adds a flower to the batch's vase under the tree.
+const thxGot = () => { try { return new Set(JSON.parse(LS.get('thx') || '[]')); } catch (e) { return new Set(); } };
+const FLW = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#ff8fb1"><circle cx="12" cy="6.5" r="3.6"/><circle cx="17.2" cy="10.3" r="3.6"/><circle cx="15.2" cy="16.4" r="3.6"/><circle cx="8.8" cy="16.4" r="3.6"/><circle cx="6.8" cy="10.3" r="3.6"/></g><circle cx="12" cy="12" r="2.6" fill="#ffd23f"/></svg>';
+const thxBtn = id => thxGot().has(id) || thxBusy === id ? '<span class="thx done">' + FLW + (thxBusy === id ? 'بتتبعت…' : 'وصلت وردتك') + '</span>' : '<button class="thx" data-act="thx" data-i="' + esc(id) + '" aria-label="ابعت وردة شكر للمزهرية">' + FLW + 'شكرا</button>';
+let thxBusy = null;
 function vBatch() {
   const g = LS.get('group') || '', only = LS.get('only') === '1';
   let items = S.pubItems.filter(p => p.kind === 's').sort(L.byTime);
   if (only && g) items = items.filter(s => L.hits(s, g));
   const lp = S.pubItems.filter(p => p.kind === 'l').sort(L.byTime).reverse();
-  let last = '', list = '';
-  items.slice().reverse().forEach(s => {
-    if (s.d !== last) { list += '<h2>' + dfull(s.d) + '</h2>'; last = s.d; }
+  // Newest week first; inside a week the days go Saturday to Thursday.
+  const wkOf = d => L.addD(d, -((L.parse(d).getDay() + 1) % 7)), thisWk = wkOf(TODAY());
+  const wks = [...new Set(items.map(s => wkOf(s.d)))].sort().reverse();
+  const ordered = wks.flatMap(w => items.filter(s => wkOf(s.d) === w));
+  let last = '', lastW = '', list = '';
+  ordered.forEach(s => {
+    const w = wkOf(s.d);
+    if (w !== lastW && wks.length > 1) { list += '<h2 class="wkh">' + (w === thisWk ? 'الأسبوع ده' : w === L.addD(thisWk, -7) ? 'الأسبوع اللي فات' : 'أسبوع ' + dmon(w)) + '</h2>'; lastW = w; }
+    if (s.d !== last) { list += '<h3 class="dayh">' + dfull(s.d) + '</h3>'; last = s.d; }
     list += '<article class="card item' + (L.hits(s, g) ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(s.title) + '</h3><div class="meta">' + ft(s.t) + ' · ' + esc(s.forL) + '</div></div>' + (L.hits(s, g) ? '<span class="chip missing">يخصك</span>' : '') + '</div>' +
       (s.byAdm ? '<p>' + esc(s.txt) + '</p>' + attHtml(s.files) : (s.items || []).map(e => '<p>' + (e.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + esc(e.t) + '</p>' + attHtml(e.files)).join('')) +
-      '<p class="sm mute">' + (s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p></article>';
+      '<div class="row thxrow"><p class="sm mute">' + (s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p>' + thxBtn(s.id) + '</div></article>';
   });
-  return '<section class="bhero"><h1>اللي اتغير</h1><p class="mute">موديول ' + esc(C().mod) + '، آخر 4 أسابيع. مفتوحة للدفعة كلها من غير تسجيل.</p>' +
+  return '<section class="bhero"><h1>اللي اتغير</h1><p class="mute">موديول ' + esc(C().mod) + '، آخر أسبوعين. مفتوحة للدفعة كلها من غير تسجيل.</p>' +
     '<div class="grid2" style="margin-top:12px"><label class="f">جروبك<select data-in="group"><option value="">اختار</option>' + L.ALLG.map(x => '<option' + (g === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' +
     '<label class="f" style="display:flex;gap:8px;align-items:end;padding-bottom:10px"><input type="checkbox" data-in="only" ' + (only ? 'checked' : '') + ' style="width:22px;height:22px">اللي يخصني بس</label></div></section>' + strip() +
-    (lp.length ? '<h2>محاضرات ومن الـ LMS</h2>' + lp.map(l => '<article class="card"><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">' + rel(l.d) + '</div><p>' + esc(l.txt) + '</p>' + linksHtml(l) + attHtml(l.files) + '</article>').join('') : '') +
+    (lp.length ? '<h2>محاضرات ومن الـ LMS</h2>' + lp.map(l => '<article class="card"><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">' + rel(l.d) + '</div><p>' + esc(l.txt) + '</p>' + linksHtml(l) + attHtml(l.files) + '<div class="row thxrow"><span></span>' + thxBtn(l.id) + '</div></article>').join('') : '') +
     (list || '<div class="card mute">مفيش تغييرات' + (only && g ? ' تخص ' + g : '') + ' لحد دلوقتي.</div>') +
-    '<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, name: x.n || '', ...x })), 'batch') + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
+    '<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, name: x.n || '', ...x })), 'batch', null, S.vase.n) + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
 }
 
 // ---------- routing and render ----------
@@ -564,7 +575,7 @@ let pending = false, raf = 0;
 const SKEL = '<div class="skc"><div class="sk" style="height:18px;width:55%"></div><div class="sk" style="height:12px;width:80%;margin-top:12px"></div><div class="sk" style="height:40px;margin-top:14px"></div></div><div class="skc"><div class="sk" style="height:18px;width:45%"></div><div class="sk" style="height:12px;width:70%;margin-top:12px"></div></div><div class="skc"><div class="sk" style="height:18px;width:60%"></div></div><span class="vh">بيحمل…</span>';
 const RM = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const buzz = () => { if (!RM() && navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} };
-let dCnt = {}, holdUntil = 0, holdT = 0, lastKey = '', enterT = 0;
+let dCnt = {}, holdUntil = 0, holdT = 0, lastKey = '', enterT = 0, lastHtml = '';
 const T0 = Date.now();
 // A green check on the card, then it slides away, before the screen moves on.
 function celebrate(card) {
@@ -643,10 +654,14 @@ function render(force) {
   if (key !== lastKey && html !== SKEL && !RM()) { el.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => el.classList.remove('enter'), 700); }
   else if (key === lastKey) el.classList.remove('enter');
   lastKey = key;
-  el.innerHTML = html;
+  // Most updates from the database don't change what's on this screen. Rebuilding it anyway makes the page jump while
+  // someone is scrolling (the tree is big), so only rebuild when the screen really changed.
+  const same = !force && !pop && html === lastHtml && el.childElementCount > 0;
+  lastHtml = html;
+  if (!same) el.innerHTML = html;
   paintDock(v); paintHello();
   if (html !== SKEL) hideSplash();
-  hydrate();
+  if (!same) hydrate();
   if (pop) { const el = app().querySelector('.leaf[data-r="' + pop + '"]'); if (el) el.classList.add('pop'); pop = null; }
   const ci = document.getElementById('codeIn') || document.getElementById('userIn'); if (ci && !ci.value) ci.focus();
 }
@@ -709,6 +724,13 @@ function wire() {
       return () => { if (meRep() && L.growth(r, S.entries, S.lms) > g0) { pop = r.id; return '، وورقتك كبرت'; } return ''; };
     };
     switch (a) {
+      case 'thx': {
+        const id = b.dataset.i, got = thxGot(); if (got.has(id) || thxBusy) break;
+        thxBusy = id; render(true);
+        try { await api.thank(); got.add(id); LS.set('thx', JSON.stringify([...got].slice(-300))); toast('وردتك اتحطت في مزهرية الدفعة. شكرا'); }
+        catch (x) { console.error(x); toast(offNow() ? 'محتاج نت عشان تبعت الوردة' : 'مقدرتش أبعتها دلوقتي، جرب كمان شوية'); }
+        thxBusy = null; break;
+      }
       case 'start': si = { step: 'pick' }; break;
       case 'startAdmin': si = { step: 'admin' }; break;
       case 'back': si = { step: si.step === 'code' ? 'pick' : 'start' }; break;
@@ -844,7 +866,7 @@ function wire() {
       case 'addS': {
         const w = document.getElementById('aW').value, d = document.getElementById('aD').value || TMR(), h = document.getElementById('aH').value || '08:30';
         const [hh, mm] = h.split(':').map(Number); const e2 = String(Math.min(23, hh + 2)).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
-        const s = { d, t: h, e: e2, subj: document.getElementById('aS').value, type: document.getElementById('aT').value, room: document.getElementById('aR').value.trim() || 'لسه', ...(/\d/.test(w) ? { ta: +w } : { grp: w }) };
+        const s = { d, t: h, e: e2, subj: document.getElementById('aS').value, type: document.getElementById('aT').value, room: document.getElementById('aR').value.trim() || 'لسه', ...L.whoOf(w) };
         await run(api.addSession(s), 'اتضافت واتوزعت على ' + (L.assigned(s, REPS()).map(fn).join(' و') || 'محدش لسه'));
         break;
       }
@@ -908,14 +930,15 @@ function wire() {
   });
   document.addEventListener('change', async e => {
     const k = e.target.dataset.in; if (!k) return;
+    lastHtml = ''; // the field now shows what was picked; let the next update redraw it from the saved data
     const val = e.target.value;
     if (k === 'group') { LS.set('group', val); render(true); }
     if (k === 'bulktxt') bulkTxt = val;
-    if (k === 'schedphoto' && e.target.files && e.target.files[0]) {
+    if (k === 'schedphoto' && e.target.files && e.target.files[0] && can('schedph')) {
       const f = e.target.files[0]; bulkOpen = true; ocrNote = '';
       try {
         const res = await readPhoto(f, TODAY(), m => { ocrBusy = m; render(true); });
-        const key = x => [x.d, x.t, x.subj, x.type, x.grp || x.ta].join('|');
+        const key = x => [x.d, x.t, x.subj, x.type, L.whoKey(x)].join('|');
         const have = new Set(S.sessions.map(key));
         const fresh = res.lines.filter(l => { const p = L.parseSchedule(l).out[0]; return !p || !have.has(key(p)); });
         const dup = res.lines.length - fresh.length;

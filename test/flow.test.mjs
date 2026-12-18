@@ -260,6 +260,21 @@ ok(it && it.items.length === 2 && !JSON.stringify(it).includes('أحمد'), 'con
 ok(await pub.getFileBlob(f.id).then(b => b.size === 2_000_000), 'its voice note is now readable by anyone with the page');
 const tr = (await get(pub, 'pub', 'tree')).data();
 ok(tr.L.length === 10 && tr.L.some(x => x.n === 'أحمد'), 'tree has 10 leaves with the leaders\' first names');
+console.log('Subgroup lists on the schedule');
+{ const { out, bad } = L.parseSchedule('2026-12-20 08:30 10:30 Physiology lab C1-5 Lab.317,318\n2026-12-21 10:30 12:30 Physiology lab A1,2,3,4 Lab.317\n2026-12-19 08:30 10:30 Micro lec C Eng.139\n2026-12-19 08:30 10:30 Micro lab C9-3 x');
+  ok(out.length === 3 && bad.length === 1, 'reads C1-5 and A1,2,3,4 lines, refuses a backwards range');
+  ok(out[0].gs.join() === 'C1,C2,C3,C4,C5' && out[0].room === 'Lab.317,318' && out[1].gs.join() === 'A1,A2,A3,A4' && out[2].grp === 'C', 'groups and rooms come out right');
+  ok(L.forL(out[0]) === 'جروبات C1 لـ C5' && L.hits(out[0], 'C3') && !L.hits(out[0], 'C6'), 'shows and matches the subgroups');
+  ok(L.assigned(out[1], [{ g: 'A4' }, { g: 'A5' }, { g: 'B1' }]).map(x => x.g).join() === 'A4', 'only those subgroups\' leaders get it');
+  ok(L.pubSession({ id: 'z', ...out[0] }, [], { ok: true, none: true }).gs.length === 5, 'the batch page item keeps the list'); }
+console.log('Thank-you vase');
+ok(await pub.thank() === 1, 'signed-out visitor puts the first flower in the vase');
+await denied(updateDoc(doc(pub.db, 'pub', 'vase'), { n: 5 }), 'cannot jump the count');
+await denied(setDoc(doc(bad.db, 'pub', 'vase'), { n: 0, dn: 0, at: new Date() }), 'cannot reset the vase');
+await denied(deleteDoc(doc(pub.db, 'pub', 'vase')), 'cannot delete the vase');
+ok(await pub.thank() === 2, 'a second thanks a moment later adds one more (waits out the one-second gap)');
+{ const v = (await get(pub, 'pub', 'vase')).data(); ok(v.n === 2 && v.dn === 2, 'vase counts 2 today'); }
+
 await allowed(adm.setLms(lm.id, 'pub'), 'admin publishes the LMS item');
 await allowed(adm.decide(ss[1].id, { none: false, txt: 'المحاضرة في مدرج 2' }), 'admin publishes their own change');
 await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY, { force: true });

@@ -52,9 +52,37 @@ function cloud(cx, cy, rx, ry) {
   return '<g class="cn">' + pts.map(([a, b, k]) => c(a, b, k)).join('') + '</g><g class="cl">' + c(-.22, -.38, .5) + c(.28, -.3, .38) + '</g>';
 }
 
+// The batch's thank-you vase: a glazed vase on a little wooden stand on the grass, with one flower for every thanks
+// someone gave on the open batch page (up to 28 drawn). Its feet are at 0,0.
+function vase(n) {
+  const k = Math.min(28, n);
+  let stems = '', heads = '', leaves = '';
+  for (let i = 0; i < k; i++) {
+    const a = (((i * .618034) % 1) * 2 - 1) * 1.15, R = 16 + ((i * .37) % 1) * 20 + (i < 3 ? 4 : 0);
+    const tx = Math.sin(a) * R, ty = -52 - Math.cos(a) * R * .95;
+    stems += 'M0 -50Q' + f1(tx * .35) + ' ' + f1(-56 - R * .3) + ' ' + f1(tx) + ' ' + f1(ty);
+    if (i % 4 === 1) leaves += '<path d="M' + f1(tx * .5) + ' ' + f1((ty - 52) / 2) + 'q' + (tx > 0 ? '6' : '-6') + '-5 ' + (tx > 0 ? '9' : '-9') + '-1q' + (tx > 0 ? '-4' : '4') + ' 4 ' + (tx > 0 ? '-9' : '9') + ' 1Z" fill="#5ea63b"/>';
+    heads += flower(i, tx, ty);
+  }
+  return '<g class="vase">' +
+    '<ellipse cy="1" rx="30" ry="4" class="sh"/>' +
+    '<rect x="-23" y="-15" width="4.5" height="15" rx="1.5" class="vl"/><rect x="18.5" y="-15" width="4.5" height="15" rx="1.5" class="vl"/>' +
+    '<rect x="-28" y="-20" width="56" height="6" rx="2.5" class="vp"/><path d="M-26 -18.5H26" class="vg"/>' +
+    (k ? '<path d="' + stems + '" fill="none" stroke="#4f8a3a" stroke-width="1.3" stroke-linecap="round"/>' + leaves : '') +
+    '<path d="M-8 -20C-17 -26 -17 -40 -7 -45L-5 -50H5L7 -45C17 -40 17 -26 8 -20Z" class="vb"/>' +
+    '<path d="M-10 -38C-11 -32 -9 -26 -6 -23" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".45"/>' +
+    '<path d="M-12.6 -33Q0 -29 12.6 -33" fill="none" class="vband"/>' +
+    '<ellipse cy="-50" rx="6" ry="1.8" class="vr"/>' + heads + '</g>';
+}
+// A small flower on a stem by the lake.
+function shoreFlower(k, x, y) {
+  return '<g transform="translate(' + f1(x) + ' ' + f1(y) + ') scale(.62)"><path d="M0 0Q-1-7 0-12M0-4q-6-2-8-7q6 0 8 5" fill="none" stroke="#4f8a3a" stroke-width="1.8" stroke-linecap="round"/><path d="M0-6q5-3 9-1q-4 3-9 3" fill="#5ea63b"/>' + flower(k, 0, -15) + '</g>';
+}
+const LOTUS = '<path d="M0 0C-7 0-9-3-8-5C-5-4-3-3 0-1C3-3 5-4 8-5C9-3 7 0 0 0Z" fill="#f48fb1"/><path d="M0-1C-4-3-4-8 0-11C4-8 4-3 0-1Z" fill="#ffc1d6"/><path d="M-1-2C-6-4-6-8-4-9C-2-7-1-5-1-2ZM1-2C6-4 6-8 4-9C2-7 1-5 1-2Z" fill="#fbb0c9"/><circle cy="-4" r="1.2" fill="#ffd23f"/>';
+
 export function makeTree({ esc, wA, C }) {
   const EMPTY_TREE = () => '<div class="empty"><svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="82" rx="46" ry="5" fill="var(--line)"/><path d="M60 82V48" stroke="#7a5232" stroke-width="5" stroke-linecap="round"/><path d="M60 52C46 50 36 40 36 26C50 26 60 36 60 52Z" fill="#84bf4f"/><path d="M60 46C72 44 84 34 84 18C70 18 60 30 60 46Z" fill="#5ea63b"/></svg><b>الشجرة لسه بتبدأ</b><p class="sm mute">أول ما ' + C().reps + ' يسجلوا، هيطلع ورقهم هنا.</p></div>';
-  return function treeSvg(leaves, mode, me) {
+  return function treeSvg(leaves, mode, me, thanks) {
     if (!leaves.length) return EMPTY_TREE();
     const H = 520, X = 200, names = true;
     // Branch k for helpers' group k: alternate right and left up the trunk.
@@ -142,7 +170,9 @@ export function makeTree({ esc, wA, C }) {
       '<path d="' + blades + '" class="gt"/><path d="' + blades2 + '" class="gt2"/>' + dots +
       '<ellipse cx="' + LX + '" cy="' + LY + '" rx="90" ry="32" class="shore"/><ellipse cx="' + LX + '" cy="' + LY + '" rx="84" ry="28" fill="url(#wtr)"/>' +
       '<ellipse cx="' + (LX - 30) + '" cy="' + (LY - 12) + '" rx="26" ry="4" class="wh"/><path d="M' + (LX + 20) + ' ' + (LY + 14) + 'q8-3 16 0M' + (LX - 50) + ' ' + (LY + 8) + 'q7-3 14 0M' + (LX + 40) + ' ' + (LY - 6) + 'q6-2.4 12 0" class="rip"/>' +
-      '<g transform="translate(' + (LX + 50) + ' ' + (LY + 12) + ')"><path d="M0 0L9-3A9.5 4.2 0 1 1 9 2Z" fill="#4f9a3a"/><circle cx="-2" cy="-2" r="2.2" fill="#ff9ec0"/><circle cx="-2" cy="-2" r=".9" fill="#ffd23f"/></g>' +
+      [[LX + 42, LY + 16, 1], [LX - 18, LY + 18, 0], [LX + 64, LY - 10, 1]].map(([x, y, fl], i) => '<g transform="translate(' + x + ' ' + y + ')' + (i === 1 ? ' scale(-.8 .8)' : '') + '"><path d="M0 0L9-3A9.5 4.2 0 1 1 9 2Z" fill="#4f9a3a"/><path d="M-6 0A9.5 4.2 0 0 1 4-3" fill="none" stroke="#7cc35a" stroke-width=".8"/>' + (fl ? '<g transform="translate(-1 -1)">' + LOTUS + '</g>' : '') + '</g>').join('') +
+      // Little flowers all round the shore, in the gaps between the reeds.
+      [222, 290, 320, 20, 40, 62, 118, 140, 162].map((deg, i) => { const a = deg * Math.PI / 180, x = Math.min(392, LX + 99 * Math.cos(a)), y = LY + 37 * Math.sin(a) + 3; return shoreFlower(i * 3 + 1, x, y); }).join('') +
       ['M' + (LX - 86) + ' ' + (LY + 6), 'M' + (LX + 82) + ' ' + (LY - 4)].map((m, i) => '<path d="' + m + 'q-1-14 1-24m4 24q1-11-1-19m-8 19q-2-9 0-15" class="reed"/>' + '<rect x="' + ((i ? LX + 82 : LX - 86) - .8) + '" y="' + ((i ? LY - 4 : LY + 6) - 26) + '" width="3.4" height="8" rx="1.7" fill="#7a5232"/>').join('');
     const slots = {
       duck: [[LX - 44, LY - 4], [LX + 48, LY - 6], [LX + 2, LY + 14]],
@@ -153,7 +183,8 @@ export function makeTree({ esc, wA, C }) {
       hamster: [[124, G + 24], [268, G + 22]],
       any: [[20, G + 24], [316, G + 22], [64, G + 24], [360, G + 24], [108, G + 62], [152, G + 62], [20, G + 62], [300, G + 138], [64, G + 100], [152, G + 100], [256, G + 138], [20, G + 138], [344, G + 138], [108, G + 138], [152, G + 138], [196, G + 138]],
     };
-    const placed = [], free = ([x, y]) => !placed.some(([a, b]) => Math.abs(a - x) < 40 && Math.abs(b - y) < 30);
+    const VX = 108, VY = G + 112;
+    const placed = [[VX, VY], [VX, VY - 34], [VX, VY - 64], [VX - 30, VY], [VX + 30, VY], [VX - 30, VY - 50], [VX + 30, VY - 50]], free = ([x, y]) => !placed.some(([a, b]) => Math.abs(a - x) < 40 && Math.abs(b - y) < 30);
     let pets = '';
     const label = (x, y, r, isMe) => { const who = isMe && mode === 'rep' ? 'إنت' : names ? (r.name || '') : ''; return who ? '<text x="' + f1(x) + '" y="' + f1(y) + '" class="pn' + (isMe ? ' me' : '') + '">' + esc(who) + '</text>' : ''; };
     const aria = r => ' role="img" aria-label="' + esc(PETS[r.p] + (names && r.name ? ' ' + r.name : '')) + '"';
@@ -183,8 +214,11 @@ export function makeTree({ esc, wA, C }) {
       '<path d="M172 ' + (H - 9) + 'C164 ' + (H - 9) + ' 154 ' + (H - 5) + ' 146 ' + (H - 1) + 'C158 ' + (H - 2) + ' 170 ' + (H - 3) + ' 180 ' + (H - 12) + 'ZM228 ' + (H - 9) + 'C236 ' + (H - 9) + ' 246 ' + (H - 5) + ' 256 ' + (H - 1) + 'C243 ' + (H - 2) + ' 230 ' + (H - 3) + ' 220 ' + (H - 12) + 'Z" class="rt"/>' +
       '<path d="M196 ' + (H - 30) + 'C194 440 197 400 196 350M204 450C206 410 203 370 205 320M197 300C199 260 197 220 198 170M203 240C204 200 202 160 202 120M192 ' + (H - 20) + 'C189 470 191 450 190 420" class="bk"/>' +
       '<ellipse cx="203" cy="340" rx="2.6" ry="4.6" class="kn"/>';
+    const tn = Math.max(0, +thanks || 0);
+    const vaseSvg = '<g transform="translate(' + VX + ' ' + VY + ')" role="img" aria-label="مزهرية شكر الدفعة: ' + tn + ' وردة">' + vase(tn) +
+      '<text y="15" class="vt">' + (tn === 1 ? 'وردة شكر من الدفعة' : tn === 2 ? 'وردتين شكر من الدفعة' : tn ? tn + ' ' + (tn <= 10 ? 'ورود' : 'وردة') + ' شكر من الدفعة' : 'مزهرية شكر الدفعة') + '</text></g>';
     return '<svg class="tree" viewBox="0 -40 400 ' + (H + 40 + SH) + '" role="img" aria-label="شجرة الدفعة: كل ' + C().ta + ' فرع، وكل ' + C().rep + ' ورقة">' +
       '<defs><clipPath id="wl"><rect x="-20" y="-40" width="40" height="37.4"/></clipPath><radialGradient id="wtr" cx=".45" cy=".4" r=".7"><stop offset="0" class="w1"/><stop offset="1" class="w2"/></radialGradient><linearGradient id="lwn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="l1"/><stop offset="1" class="l2"/></linearGradient><linearGradient id="tbk" x1="0" x2="1"><stop offset="0" stop-color="#5a3820"/><stop offset=".45" stop-color="#8f6240"/><stop offset=".6" stop-color="#9c6d47"/><stop offset="1" stop-color="#61401f"/></linearGradient></defs>' +
-      ground + crown + canopy + br + trunk + hollow + pets + tw + perch + top + lv + lab + '</svg>';
+      ground + vaseSvg + crown + canopy + br + trunk + hollow + pets + tw + perch + top + lv + lab + '</svg>';
   };
 }

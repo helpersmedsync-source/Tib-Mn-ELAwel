@@ -65,13 +65,14 @@ export function fromWords(words, today) {
       ws.sort((a, b) => Math.abs(a.b.y0 - b.b.y0) < lh * 0.5 ? a.b.x0 - b.b.x0 : a.b.y0 - b.b.y0);
       const txt = ws.map(w => w.t).join(' ').replace(/\s+/g, ' ');
       const col = cols[+k] || { s: '08:30', e: '10:30' };
-      const re = /(?:from\s*(\d{1,2})[.:](\d{2})\s*[:\-–to]*\s*(\d{1,2})[.:](\d{2})\s*)?([A-Za-z0-9]+)\s+(lectures?|lec|labs?|practical|prac|gd)\s+(?:group\s*|grp\s*)?([ABCabc](?:\s*\d{1,2})?|\d{1,2})\b\s*(?:\(\s*([^)]*?)\s*\))?/gi;
+      const re = /(?:from\s*(\d{1,2})[.:](\d{2})\s*[:\-–to]*\s*(\d{1,2})[.:](\d{2})\s*)?([A-Za-z0-9]+)\s+(lectures?|lec|labs?|practical|prac|gd)\s+(?:group\s*|grp\s*)?([ABCabc]\s*\d{1,2}(?:\s*[-–]\s*\d{1,2}|(?:\s*,\s*\d{1,2})+)|[ABCabc](?:\s*\d{1,2})?|\d{1,2})\b\s*(?:\(\s*([^)]*?)\s*\))?/gi;
       let m, any = false;
       while ((m = re.exec(txt))) {
         const subj = SUBJ[m[5].toLowerCase()] || m[5];
         const type = TYPE[m[6].toLowerCase()] || 'lec';
-        let w = m[7].replace(/\s+/g, '').toUpperCase();
-        if (/^[ABC]\d+$/.test(w)) w = String(L.taOf(w)); else if (/^\d+$/.test(w)) w = String(((+w - 1) % 5) + 1);
+        let w = m[7].replace(/\s+/g, '').replace(/–/g, '-').toUpperCase();
+        // "C1-5" or "A1,2,3,4" stays a list of subgroups; a single "C3" means that TA's pair, as before.
+        if (L.groupList(w) && /[-,]/.test(w)) { /* keep */ } else if (/^[ABC]\d+$/.test(w)) w = String(L.taOf(w)); else if (/^\d+$/.test(w)) w = String(((+w - 1) % 5) + 1);
         const s = m[1] ? hm(m[1], m[2]) : col.s, e = m[3] ? hm(m[3], m[4]) : col.e;
         const room = (m[8] || '').replace(/\s+/g, '') || 'لسه';
         lines.push(date + ' ' + s + ' ' + e + ' ' + subj + ' ' + type + ' ' + w + ' ' + room);

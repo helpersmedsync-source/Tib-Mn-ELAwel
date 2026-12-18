@@ -1,0 +1,28 @@
+# Add a week of the schedule in the owner's name. Run by hand only; "check" lists what's there without writing.
+name: Add schedule
+on:
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: 'One session per line: 2026-12-20 08:30 10:30 Pharma lec A Buss.111 (groups: A/B/C, 1-5, or C1-5, A1,2,3,4)'
+        required: true
+      mode:
+        description: 'check or add'
+        default: 'check'
+permissions:
+  contents: read
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-audit --no-fund firebase-admin@12
+      - run: node scripts/addsched.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LINES: ${{ github.event.inputs.lines }}
+          MODE: ${{ github.event.inputs.mode }}

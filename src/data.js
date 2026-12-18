@@ -1,7 +1,7 @@
 // Firebase layer: listeners and every write the screens make.
 import { initializeApp, deleteApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, connectAuthEmulator } from 'firebase/auth';
-import { doc, collection, onSnapshot, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, increment, Bytes, serverTimestamp, deleteField, documentId, waitForPendingWrites } from 'firebase/firestore';
+import { doc, collection, onSnapshot, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, orderBy, increment, Bytes, serverTimestamp, deleteField, documentId, waitForPendingWrites, runTransaction } from 'firebase/firestore';
 import * as L from './logic.js';
 
 const CH = 900000;
@@ -47,6 +47,7 @@ export function makeApi(app, auth, db, opts = {}) {
         if (Array.isArray(t.P)) { if (unItems) { unItems(); unItems = null; } cb('pubItems', t.P.filter(p => p.d >= since)); }
         else if (!unItems) unItems = onSnapshot(query(C('pubItems'), where('d', '>=', since)), q => cb('pubItems', q.docs.map(d => ({ id: d.id, ...d.data() }))), e => cb('err', e));
       }, e => cb('err', e)),
+      onSnapshot(R('pub', 'vase'), s => cb('vase', s.exists() ? s.data() : { n: 0 }), e => cb('err', e)),
     ];
     let unItems = null;
     return () => { un.forEach(f => f()); if (unItems) unItems(); };
@@ -210,6 +211,22 @@ export function makeApi(app, auth, db, opts = {}) {
   const flower = rid => updateDoc(R('reps', rid), { flowers: increment(1) });
   const unflower = async rid => { const r = await getDoc(R('reps', rid)); if ((r.data().flowers || 0) > 0) await updateDoc(R('reps', rid), { flowers: increment(-1) }); };
   const setCfg = patch => updateDoc(R('meta', 'cfg'), patch);
+  // A thank-you flower for the batch's vase, from anyone on the open batch page. The rules let the count go up by one at a
+  // time, at most once a second for everyone together and a few hundred times a day, so a retry or two may be needed.
+  async function thank() {
+    const day = d => d.toISOString().slice(0, 10);
+    for (let i = 0; ; i++) {
+      try {
+        return await runTransaction(db, async tx => {
+          const v = await tx.get(R('pub', 'vase'));
+          if (!v.exists()) { tx.set(R('pub', 'vase'), { n: 1, dn: 1, at: serverTimestamp() }); return 1; }
+          const d = v.data(), at = d.at && d.at.toDate ? d.at.toDate() : new Date(0), same = day(at) === day(new Date());
+          tx.update(R('pub', 'vase'), { n: (d.n || 0) + 1, dn: same ? (d.dn || 0) + 1 : 1, at: serverTimestamp() });
+          return (d.n || 0) + 1;
+        });
+      } catch (e) { if (i >= 3) throw e; await new Promise(ok => setTimeout(ok, 1100 + Math.random() * 900)); }
+    }
+  }
 
   // ---------- reps (needs the reps switch) ----------
   async function addRep({ name, g, f }) {
@@ -326,7 +343,7 @@ export function makeApi(app, auth, db, opts = {}) {
     auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump, pushReady, enablePush, refreshPush, disablePush,
     watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
     logEntry, reportLms, setAtt, uploadFile, getFileBlob, maxBytes,
-    decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, flower, unflower, setPet, setCfg,
+    decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, flower, unflower, setPet, setCfg, thank,
     addRep, renameRep, setSex, issueRepCode, removeRep, moveRep,
     addAdmin, issueAdminCode, removeAdmin, setPerm, renameAdmin, reconcile,
   };

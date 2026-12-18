@@ -27,9 +27,26 @@ export const DOMAIN = 'tib-app.example.com';
 export const taOf = g => ((parseInt(String(g).slice(1), 10) - 1) % 5) + 1;
 export const groupsOf = t => ['A', 'B', 'C'].map(x => x + t).concat(['A', 'B', 'C'].map(x => x + (t + 5)));
 export const title = s => s.subj + ' ' + (TY[s.type] || s.type);
-export const forL = s => s.grp ? 'جروب ' + s.grp : 'مجموعات ' + s.ta + ' و' + (s.ta + 5);
-export const assigned = (s, reps) => s.grp ? reps.filter(r => r.g[0] === s.grp) : reps.filter(r => taOf(r.g) === s.ta);
-export const hits = (s, g) => !!g && (s.grp ? g[0] === s.grp : taOf(g) === s.ta);
+// A session is for a whole lecture group (grp: 'A'), a TA's pair of lab groups (ta: 1-5 means groups 1 and 6 of A, B and C),
+// or a list of subgroups (gs: ['C1', 'C2', …]), like "C1-5" on the faculty's schedule.
+export const gsText = gs => { const L0 = gs[0][0], ns = gs.map(g => +g.slice(1)); return gs.every(g => g[0] === L0) && ns.length > 2 && ns.every((n, i) => !i || n === ns[i - 1] + 1) ? L0 + ns[0] + ' لـ ' + L0 + ns[ns.length - 1] : gs.join('، '); };
+export const forL = s => Array.isArray(s.gs) && s.gs.length ? (s.gs.length > 1 ? 'جروبات ' : 'جروب ') + gsText(s.gs) : s.grp ? 'جروب ' + s.grp : 'مجموعات ' + s.ta + ' و' + (s.ta + 5);
+export const assigned = (s, reps) => Array.isArray(s.gs) && s.gs.length ? reps.filter(r => s.gs.includes(r.g)) : s.grp ? reps.filter(r => r.g[0] === s.grp) : reps.filter(r => taOf(r.g) === s.ta);
+export const hits = (s, g) => !!g && (Array.isArray(s.gs) && s.gs.length ? s.gs.includes(g) : s.grp ? g[0] === s.grp : taOf(g) === s.ta);
+// "C1-5", "A6-10", "A1,2,3,4" or "B7" as a list of subgroups; null if it isn't one.
+export function groupList(tok) {
+  const m = String(tok || '').replace(/\s+/g, '').replace(/[–—]/g, '-').toUpperCase().match(/^([ABC])(\d{1,2})(?:-([ABC])?(\d{1,2})|((?:,\d{1,2})+))?$/);
+  if (!m || (m[3] && m[3] !== m[1])) return null;
+  let ns = [+m[2]];
+  if (m[4]) { const a = +m[2], b = +m[4]; if (b < a) return null; ns = Array.from({ length: b - a + 1 }, (_, i) => a + i); }
+  else if (m[5]) ns = ns.concat(m[5].split(',').filter(Boolean).map(Number));
+  if (ns.some(n => n < 1 || n > 10)) return null;
+  return [...new Set(ns)].sort((a, b) => a - b).map(n => m[1] + n);
+}
+// The part of a session that says who it's for, as one value, to spot the same session twice.
+export const whoKey = s => Array.isArray(s.gs) && s.gs.length ? s.gs.join(',') : s.grp || s.ta;
+// The group part of a session made from a token: a letter, a 1-5 TA number, or a list of subgroups.
+export const whoOf = w => { const gs = groupList(w); if (gs) return { gs }; w = String(w).toUpperCase(); return /^\d$/.test(w) ? { ta: +w } : { grp: w }; };
 export const byTime = (a, b) => ((a.d || '') + (a.t || a.tm || '')).localeCompare((b.d || '') + (b.t || b.tm || ''));
 
 export const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -76,7 +93,7 @@ export const owes = (st, es, rid) => st === 'missing' || (['wait', 'ready', 'hol
 // What the open batch page shows for a published session. No rep names.
 export function pubSession(s, es, d) {
   const dec = hard(d);
-  const base = { kind: 's', ref: s.id, d: s.d, t: s.t || '', title: title(s), forL: forL(s), grp: s.grp || null, ta: s.ta || null };
+  const base = { kind: 's', ref: s.id, d: s.d, t: s.t || '', title: title(s), forL: forL(s), grp: s.grp || null, ta: s.ta || null, ...(Array.isArray(s.gs) && s.gs.length ? { gs: s.gs } : {}) };
   if (dec) return { ...base, byAdm: true, txt: dec.txt || '', files: dec.files || [], items: [] };
   const items = es.filter(e => e.k === 'change' || e.k === 'add').sort(byTime)
     .map(e => ({ tags: e.tags || [], t: e.t || '', files: e.files || [] }));
@@ -134,15 +151,14 @@ export function seedSessions() {
 }
 export const SEED_GROUPS = ['A1', 'B6', 'C2', 'A7', 'B3', 'C8', 'A4', 'B9', 'C5', 'A10'];
 
-// One line per session: "2026-12-20 08:30 10:30 Pharma lec A Buss.111" (group letter, or 1-5 for a TA's lab pair).
+// One line per session: "2026-12-20 08:30 10:30 Pharma lec A Buss.111" (group letter, 1-5 for a TA's lab pair, or subgroups like C1-5 or A1,2,3,4).
 export function parseSchedule(text) {
   const out = [], bad = [];
   text.split(/\n+/).map(l => l.trim()).filter(Boolean).forEach(l => {
-    const m = l.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})\s+(\d{1,2}:\d{2})\s+(\S+)\s+(lec|lab|gd)\s+([ABCabc]|[1-5])\s*(.*)$/);
-    if (!m) { bad.push(l); return; }
+    const m = l.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})\s+(\d{1,2}:\d{2})\s+(\S+)\s+(lec|lab|gd)\s+([ABCabc](?:\d{1,2}(?:-[ABCabc]?\d{1,2}|(?:,\d{1,2})+)?)?|[1-5])(?:\s+(.*))?$/);
+    if (!m || (/\d/.test(m[6]) && /[A-Za-z]/.test(m[6]) && !groupList(m[6]))) { bad.push(l); return; }
     const p = x => x.padStart(5, '0');
-    const w = m[6].toUpperCase();
-    out.push({ d: m[1], t: p(m[2]), e: p(m[3]), subj: m[4], type: m[5], ...(/\d/.test(w) ? { ta: +w } : { grp: w }), room: m[7].trim() || 'لسه' });
+    out.push({ d: m[1], t: p(m[2]), e: p(m[3]), subj: m[4], type: m[5], ...whoOf(m[6]), room: (m[7] || '').trim() || 'لسه' });
   });
   return { out, bad };
 }

@@ -273,3 +273,14 @@ header{padding-top:calc(env(safe-area-inset-top) + 14px)}
 .tree .wh{fill:#fff;opacity:.35}.tree .rip{fill:none;stroke:#fff;stroke-width:1;opacity:.55;stroke-linecap:round}
 .tree .reed{fill:none;stroke:#4f8a3a;stroke-width:1.4;stroke-linecap:round}.tree .hol{fill:#2a170b}.tree .lip{fill:none;stroke:#7a5232;stroke-width:2.2;stroke-linecap:round}
 .tree .scr{fill:none;stroke:#3f2614;stroke-width:.9;opacity:.55;stroke-linecap:round}
+/* The tree is a big drawing: keep it on its own layer so scrolling over it doesn't repaint it every frame. */
+.tree{transform:translateZ(0);contain:layout paint;-webkit-user-select:none;user-select:none}
+.treecard{contain:layout paint}
+.dayh{font-size:15px;font-weight:700;margin:16px 2px 8px;color:var(--mute)}
+.wkh{margin-top:22px}
+.tree .vb{fill:light-dark(#3f7fd8,#5b94e6)}.tree .vr{fill:light-dark(#2c5fa8,#3a6fbd)}.tree .vband{stroke:#ffd23f;stroke-width:1.6;opacity:.85}
+.tree .vp{fill:#a0703f}.tree .vg{fill:none;stroke:#c99a63;stroke-width:1;opacity:.7}.tree .vl{fill:#7a5232}
+.tree .vt{font-size:10.5px;fill:var(--ink);paint-order:stroke;stroke:light-dark(#b0db8f,#28502f);stroke-width:3px;stroke-linejoin:round}
+.thxrow{justify-content:space-between;align-items:center;margin-top:6px}.thxrow p{margin:0}
+.thx{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:6px 12px;font:600 14px inherit;font-family:inherit;cursor:pointer}
+.thx svg{width:18px;height:18px}.thx.done{color:var(--mute);cursor:default;border-color:transparent}
