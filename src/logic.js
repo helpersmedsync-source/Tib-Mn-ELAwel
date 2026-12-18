@@ -145,3 +145,6 @@ export function parseSchedule(text) {
   });
   return { out, bad };
 }
+
+// Pets a leader can put beside the tree. The keys are saved on their leader document and in the open batch page's tree.
+export const PETS = { cat: 'قطة', dog: 'جرو', hamster: 'هامستر', rabbit: 'أرنب', bird: 'عصفورة', owl: 'بومة', crow: 'غراب', eagle: 'نسر', turtle: 'سلحفاة', duck: 'بطة' };

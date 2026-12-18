@@ -205,6 +205,8 @@ export function makeApi(app, auth, db, opts = {}) {
   const addSession = s => setDoc(R('sessions', newId('sessions', 'n_')), s);
   async function addSessions(list) { const b = writeBatch(db); list.forEach(s => b.set(R('sessions', newId('sessions', 'n_')), s)); await b.commit(); }
   const delSession = sid => deleteDoc(R('sessions', sid));
+  // A leader saves only their own pet. The rules allow just this one field, from the list in logic.js.
+  const setPet = (rid, pet) => updateDoc(R('reps', rid), { pet });
   const flower = rid => updateDoc(R('reps', rid), { flowers: increment(1) });
   const unflower = async rid => { const r = await getDoc(R('reps', rid)); if ((r.data().flowers || 0) > 0) await updateDoc(R('reps', rid), { flowers: increment(-1) }); };
   const setCfg = patch => updateDoc(R('meta', 'cfg'), patch);
@@ -307,7 +309,7 @@ export function makeApi(app, auth, db, opts = {}) {
       if (!L.sameShown(p, have[id])) for (const f of L.pubFiles(p)) if (!marked.has(f.id)) { marked.add(f.id); jobs.push(updateDoc(R('files', f.id), { pub: true }).catch(() => marked.delete(f.id))); }
     const P = L.pageList(want);
     const leaves = live.slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true }))
-      .map(r => [L.taOf(r.g), L.growth(r, S.entries, S.lms), Math.min(20, r.flowers || 0)]).map(([t, l, f]) => ({ t, l, f }));
+      .map(r => ({ t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(20, r.flowers || 0), ...(L.PETS[r.pet] ? { p: r.pet } : {}) }));
     const tr = S.tree || {};
     if (L.canon(leaves) !== L.canon(tr.L || []) || !Array.isArray(tr.P) || L.canon(P.map(p => { const { at, ...r } = p; return r; })) !== L.canon(tr.P.map(p => { const { at, ...r } = p; return r; }))) {
       // At most one page write per phone every 2 minutes, so phones that see things a little differently can't keep rewriting it.
@@ -324,7 +326,7 @@ export function makeApi(app, auth, db, opts = {}) {
     auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump, pushReady, enablePush, refreshPush, disablePush,
     watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
     logEntry, reportLms, setAtt, uploadFile, getFileBlob, maxBytes,
-    decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, flower, unflower, setCfg,
+    decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, flower, unflower, setPet, setCfg,
     addRep, renameRep, setSex, issueRepCode, removeRep, moveRep,
     addAdmin, issueAdminCode, removeAdmin, setPerm, renameAdmin, reconcile,
   };

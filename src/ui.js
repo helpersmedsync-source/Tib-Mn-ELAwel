@@ -1,5 +1,6 @@
 import * as L from './logic.js';
 import { readPhoto } from './schedocr.js';
+import { makeTree, leafMini, petSvg } from './tree.js';
 
 const S = { cfg: null, owner: undefined, login: { g: {}, a: {} }, tree: { L: [] }, pubItems: [], user: undefined, me: undefined, reps: [], admins: [], sessions: [], entries: [], lms: [], msgs: [], upd: null, dec: {}, att: {}, codes: {}, loaded: {} };
 let api = null;
@@ -263,80 +264,21 @@ function taskCard(s, r) {
 }
 
 // ---------- tree ----------
-const LEAF = 'M0 0C9-8 11-22 0-34C-11-22-9-8 0 0Z';
-const GREENS = ['#cfe3a0', '#a9d16f', '#84bf4f', '#5ea63b', '#3f8c2f', '#2b7024'];
-const f1 = n => n.toFixed(1);
+const treeSvg = makeTree({ esc, wA, C });
+// The leader picks a pet that sits on the lawn under the tree. Everyone in the batch sees it there.
+function petPick(r) {
+  const cur = L.PETS[r.pet] ? r.pet : '';
+  return '<div class="petpick"><p class="sm" style="margin:12px 0 6px"><b>اختار حيوانك الأليف</b> <span class="mute">هيقعد تحت الشجرة</span></p><div class="pets">' +
+    Object.entries(L.PETS).map(([k, n]) => '<button class="petb" data-act="pet" data-p="' + k + '" aria-pressed="' + (cur === k) + '"><svg viewBox="-14 -27 28 29" aria-hidden="true">' + petSvg(k) + '</svg><span>' + n + '</span></button>').join('') +
+    (cur ? '<button class="petb none" data-act="pet" data-p="" aria-pressed="false"><span>من غير</span></button>' : '') + '</div></div>';
+}
 // Take back a thank-you flower given by mistake.
 function unflowerHtml() {
   const got = REPS().filter(r => (r.flowers || 0) > 0);
   if (!got.length) return '';
   return '<details data-k="unflw"' + det('unflw') + '><summary class="sm">إديت وردة بالغلط؟ شيلها</summary><div class="row">' + got.map(r => '<button class="btn ghost" data-act="unflw" data-r="' + r.id + '">شيل وردة من ' + esc(fn(r)) + ' (' + r.flowers + ')</button>').join('') + '</div></details>';
 }
-function liveLeaves() { return REPS().slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => ({ id: r.id, name: fn(r), t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: r.flowers || 0 })); }
-const EMPTY_TREE = () => '<div class="empty"><svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="82" rx="46" ry="5" fill="var(--line)"/><path d="M60 82V48" stroke="#7a5232" stroke-width="5" stroke-linecap="round"/><path d="M60 52C46 50 36 40 36 26C50 26 60 36 60 52Z" fill="#84bf4f"/><path d="M60 46C72 44 84 34 84 18C70 18 60 30 60 46Z" fill="#5ea63b"/></svg><b>الشجرة لسه بتبدأ</b><p class="sm mute">أول ما ' + C().reps + ' يسجلوا، هيطلع ورقهم هنا.</p></div>';
-// Five kinds of thank-you flowers, so many flowers on one leaf don't all look the same.
-function flower(k, x, y) {
-  const g = b => '<g transform="translate(' + f1(x) + ' ' + f1(y) + ')">' + b + '</g>';
-  const ring = (n, r, d, fill) => Array.from({ length: n }, (_, i) => { const a = i * 2 * Math.PI / n; return '<circle r="' + r + '" cx="' + f1(d * Math.cos(a)) + '" cy="' + f1(d * Math.sin(a)) + '" fill="' + fill + '"/>'; }).join('');
-  switch (k % 5) {
-    case 0: return g(ring(5, 3.2, 3.8, '#ff8fb1') + '<circle r="2.2" fill="#ffd23f"/>');
-    case 1: return g(ring(8, 2, 4.2, '#ffd23f') + '<circle r="2.4" fill="#8a5a1c"/>');
-    case 2: return g('<path d="M-4 -1C-4 4 4 4 4 -1L2.6 -5L1.3 -2L0 -6L-1.3 -2L-2.6 -5Z" fill="#b57bff"/>');
-    case 3: return g('<circle r="4.6" fill="#e8455f"/><path d="M-2.4 0A2.4 2.4 0 1 1 1 2" fill="none" stroke="#a8183a" stroke-width="1.2"/>');
-    default: return g(ring(8, 2.1, 4, '#ffffff') + '<circle r="2.2" fill="#ffb02e"/>');
-  }
-}
-function treeSvg(leaves, mode, me) {
-  if (!leaves.length) return EMPTY_TREE();
-  const H = 520, X = 200, names = mode !== 'batch';
-  // Branch k for helpers' group k: alternate right and left up the trunk.
-  const BR = [[1, 430], [-1, 350], [1, 270], [-1, 190], [1, 120]];
-  const q = (p0, c, p1, t) => [(1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0], (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]];
-  const qd = (p0, c, p1, t) => { const dx = 2 * (1 - t) * (c[0] - p0[0]) + 2 * t * (p1[0] - c[0]), dy = 2 * (1 - t) * (c[1] - p0[1]) + 2 * t * (p1[1] - c[1]), m = Math.hypot(dx, dy); return [dx / m, dy / m]; };
-  const rot = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-  const SL = [[1, 0], [.62, -1], [.8, 1], [.3, -1], [.48, 1], [.14, 1]];
-  let canopy = '', br = '', tw = '', lv = '', lab = '';
-  const boxes = [];
-  const total = leaves.length;
-  BR.forEach(([sd, y], i) => {
-    const t = i + 1, mine = leaves.filter(x => x.t === t), len = 92 + Math.min(6, mine.length) * 5;
-    const p0 = [X + sd * 8, y], p1 = [X + sd * len, y - 48], c = [X + sd * len * .55, y + 6];
-    if (mine.length) { const m = q(p0, c, p1, .7); canopy += '<ellipse cx="' + f1(m[0]) + '" cy="' + f1(m[1] - 10) + '" rx="' + (62 + mine.length * 6) + '" ry="' + (36 + mine.length * 5) + '" class="cn"/>'; }
-    br += '<path d="M' + p0 + 'Q' + c + ' ' + p1 + '" class="br" style="stroke-width:' + (6 + Math.min(4, mine.length)) + '"/>';
-    if (mode === 'admin') { const a = q(p0, c, p1, .13); br += '<text x="' + f1(a[0]) + '" y="' + f1(a[1] - 12) + '" class="tl">' + t + ' و' + (t + 5) + '</text>'; }
-    mine.forEach((r, j) => {
-      const [st, side] = j < 6 ? SL[j] : [.2 + ((j * .37) % .7), j % 2 ? -1 : 1];
-      const P = q(p0, c, p1, st), T = qd(p0, c, p1, st);
-      let d = T;
-      { const w = side ? .9 : .3, a = rot(T, w), b = rot(T, -w); d = (side <= 0) === (a[1] < b[1]) ? a : b; }
-      const lev = r.l || 0, sc = .5 + .1 * lev, tl = 14 + 3 * lev, isMe = !!me && r.id === me;
-      const B = [P[0] + d[0] * tl, P[1] + d[1] * tl];
-      tw += '<path d="M' + f1(P[0]) + ' ' + f1(P[1]) + 'L' + f1(B[0]) + ' ' + f1(B[1]) + '" class="tw"/>';
-      const deg = Math.atan2(d[0], -d[1]) * 180 / Math.PI, L = 34 * sc, tip = [B[0] + d[0] * L, B[1] + d[1] * L];
-      const n = Math.min(6, r.f || 0), pp = [-d[1], d[0]];
-      let fl = '';
-      for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 8.5, back = Math.abs(o) * .35; fl += flower(k, tip[0] + pp[0] * o - d[0] * back, tip[1] + pp[1] * o - d[1] * back); }
-      if ((r.f || 0) > 6) fl += '<text x="' + f1(tip[0] + d[0] * 9) + '' + '" y="' + f1(tip[1] + d[1] * 9 + 4) + '" class="fn">+' + (r.f - 6) + '</text>';
-      const act = mode === 'admin' || isMe;
-      lv += '<g class="leaf' + (isMe ? ' me' : '') + '"' + (act ? ' data-act="leaf" data-r="' + r.id + '" role="button" tabindex="0" aria-label="ورقة ' + esc(r.name || '') + '"' : '') + '>' +
-        '<path d="' + LEAF + '" transform="translate(' + f1(B[0]) + ' ' + f1(B[1]) + ') rotate(' + f1(deg) + ') scale(' + sc.toFixed(2) + ')" fill="' + GREENS[lev] + '" stroke="' + (isMe ? '#ff6a3d' : '#2b7024') + '" stroke-width="' + (isMe ? 3 : 1) + '" vector-effect="non-scaling-stroke"/>' + fl + '</g>';
-      if (names || isMe) {
-        const txt = isMe && mode === 'rep' ? 'إنت' : (r.name || ''), w = txt.length * 7.4 + 6;
-        let gap = L + (n ? 13 : 9) + ((r.f || 0) > 6 ? 10 : 0), x, yy;
-        // Push a name a little further out while it would sit on another name.
-        for (let k = 0; k < 5; k++) { x = B[0] + d[0] * gap; yy = B[1] + d[1] * gap; if (!boxes.some(b => Math.abs(b[0] - x) < (b[2] + w) / 2 && Math.abs(b[1] - yy) < 15)) break; gap += 11; }
-        boxes.push([x, yy, w]);
-        lab += '<text x="' + f1(x) + '" y="' + f1(yy + 4) + '" class="nm' + (isMe ? ' me' : '') + '">' + esc(txt) + '</text>';
-      }
-    });
-  });
-  const crown = '<circle cx="' + X + '" cy="96" r="' + (30 + Math.min(30, total * 2)) + '" class="cn"/>';
-  return '<svg class="tree" viewBox="0 -40 400 ' + (H + 40) + '" role="img" aria-label="شجرة الدفعة: ' + wA() + ' الجذع، وكل ' + C().ta + ' فرع، وكل ' + C().rep + ' ورقة">' +
-    '<ellipse cx="' + X + '" cy="' + (H - 12) + '" rx="170" ry="10" class="gr"/>' + crown + canopy +
-    '<path d="M182 ' + (H - 10) + 'C190 400 193 250 195 100L205 100C207 250 210 400 218 ' + (H - 10) + 'Z" class="tr"/>' +
-    '<path d="M184 ' + (H - 12) + 'Q170 ' + (H - 6) + ' 160 ' + (H - 2) + 'M216 ' + (H - 12) + 'Q230 ' + (H - 6) + ' 242 ' + (H - 2) + '" class="rt"/>' +
-    br + tw + lv + lab + '<text x="' + X + '" y="' + (H - 40) + '" class="tk">' + esc(wA()) + '</text></svg>';
-}
+function liveLeaves() { return REPS().slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true })).map(r => ({ id: r.id, name: fn(r), t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: r.flowers || 0, p: r.pet || '' })); }
 
 function examRows() {
   const xs = L.exams(C());
@@ -378,8 +320,8 @@ function vRep() {
   const fl = r.flowers || 0, mine = S.att[r.id + '_' + TMR()];
   const owedT = today.filter(s => !['pub', 'none'].includes(stOf(s)) || L.owes(stOf(s), ents(s.id), r.id)), doneT = today.filter(s => !owedT.includes(s));
   const inF = xs => !!openF && xs.some(s => s.id === openF.s);
-  return strip() + '<details class="treecard tmini" data-k="mytree"' + det('mytree', first) + '><summary><svg width="26" height="32" viewBox="-14 -38 28 40" aria-hidden="true"><path d="' + LEAF + '" fill="#5ea63b" stroke="#ff6a3d" stroke-width="2"/></svg><span><b>أهلا يا ' + esc(fn(r)) + '</b><span class="meta">' + (fl ? ' · معاك ' + (fl > 1 ? fl + ' ورد' : 'وردة') + ' شكر' : ' · ورقتك بتكبر كل يوم بتسجل فيه') + '</span></span><span class="sm mute tsee">الشجرة</span></summary><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
-    treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p></details>' + notes + inbox(r) +
+  return strip() + '<details class="treecard tmini" data-k="mytree"' + det('mytree', first) + '><summary><svg width="26" height="32" viewBox="-14 -40 28 42" aria-hidden="true">' + leafMini('#5ea63b', '#ff6a3d') + '</svg><span><b>أهلا يا ' + esc(fn(r)) + '</b><span class="meta">' + (fl ? ' · معاك ' + (fl > 1 ? fl + ' ورد' : 'وردة') + ' شكر' : ' · ورقتك بتكبر كل يوم بتسجل فيه') + '</span></span><span class="sm mute tsee">الشجرة</span></summary><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
+    treeSvg(liveLeaves(), 'rep', r.id) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p>' + petPick(r) + '</details>' + notes + inbox(r) +
     '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2>' +
     (today.length ? '<div class="prog" role="progressbar" aria-label="اللي خلص من مهام النهارده" aria-valuemin="0" aria-valuemax="' + today.length + '" aria-valuenow="' + (today.length - left) + '"><i style="width:' + Math.round(100 * (today.length - left) / today.length) + '%"></i></div><p class="sm mute">خلصت ' + (today.length - left) + ' من ' + today.length + '</p>' : '') +
     (owedT.length ? owedT.map(s => taskCard(s, r)).join('') : '<div class="card mute">' + (today.length ? 'خلصت كل اللي عليك النهارده، شكرا.' : 'مفيش حاجة عليك النهارده.') + '</div>') +
@@ -825,6 +767,15 @@ function wire() {
           toast(offNow() ? 'اتحفظت على موبايلك' + OFFQ + g() : (k === 'differ' ? 'اتبعت ' + lA() + ' يأكدوا قبل ما يتنشر' : 'شكرا يا ' + fn(r) + '، كده الدفعة كلها هتعرف') + g());
         }
         openF = null; pend = null; break;
+      }
+      case 'pet': {
+        const k = b.dataset.p || '';
+        if (k && !L.PETS[k]) break;
+        if ((r.pet || '') === k) { toast(k ? L.PETS[k] + ' معاك خلاص' : ''); break; }
+        if (offNow()) { run(api.setPet(r.id, k), k ? 'اخترت ' + L.PETS[k] : 'شلت الحيوان'); break; }
+        try { await api.setPet(r.id, k); toast(k ? 'اخترت ' + L.PETS[k] + '، شوفه تحت الشجرة' : 'شلت الحيوان من تحت الشجرة'); }
+        catch (e) { console.error(e); toast(String(e && e.code).includes('permission-denied') ? 'اختيار الحيوان لسه مش متاح، جرب كمان شوية' : errMsg(e)); }
+        break;
       }
       case 'att': { const v = b.dataset.v === '1', p = mate(r); run(api.setAtt(r.id, TMR(), v)); toast(v ? 'تمام، شكرا' : 'تمام، ' + (p ? fn(p) + ' هيعرف' : wA() + ' هيعرفوا')); break; }
       case 'pdf': showPdf(b.dataset.f, b.dataset.n); return;

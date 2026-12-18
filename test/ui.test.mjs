@@ -105,6 +105,11 @@ const acts = [...W.document.querySelectorAll('#app [data-act]')].map(b => b.data
 console.log('       rep buttons: ' + [...new Set(acts)].join(' '));
 ok2(!!$('details[data-k=mytree] summary') && $('details[data-k=mytree] summary').textContent.includes('أهلا'), "the leader's tree folds into one line");
 ok2(!!$('details[data-k=mytree] .tree .nm.me') && $('details[data-k=mytree] .tree .nm.me').textContent === 'إنت', 'the leader sees their own leaf marked on the tree');
+ok2(W.document.querySelectorAll('details[data-k=mytree] [data-act=pet]').length === 10, 'the leader can pick from 10 pets');
+ok2(!$('details[data-k=mytree] .tree .tk'), 'the admins are not written on the trunk anymore');
+click('[data-act=pet][data-p=cat]');
+await until(() => !!$('details[data-k=mytree] .tree .pet.me') && $('details[data-k=mytree] .tree .pn.me').textContent === 'إنت', 'the picked cat sits under the tree marked as theirs');
+ok2($('[data-act=pet][data-p=cat]').getAttribute('aria-pressed') === 'true', 'the cat shows as picked');
 const nb = $('[data-act=none]'); const before = ui._S.entries.length; click('[data-act=none]');
 await until(() => ui._S.entries.length === before + 1, 'rep taps "no change" and it is saved');
 { const sidU = nb.dataset.s; await until(() => !!$('[data-act=undonone][data-s="' + sidU + '"]'), 'rep sees a button to take back the "no change"');
