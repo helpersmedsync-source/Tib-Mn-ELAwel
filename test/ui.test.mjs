@@ -166,6 +166,20 @@ console.log('Owner edits the week summary');
   ok2(sm().value.startsWith('ملخص معدّل بإيدي'), 'the summary edit survives a screen update');
   click('[data-act=sumreset]'); await sleep(100);
   ok2(!sm().value.startsWith('ملخص معدّل بإيدي') && !$('[data-act=sumreset]'), 'reset brings back the automatic summary');
+  const st = [...W.document.querySelectorAll('[data-act=sumtab]')].map(b => b.dataset.t);
+  ok2(st[0] === 'day' && st[st.length - 1] === 'all' && st.length >= 4, 'the summary has a page for today, one per week, and one for all: ' + st.join());
+  ok2(!!$('[data-act=copysum][data-t=day]') && !!$('[data-act=copysum][data-t=all]') && W.document.querySelectorAll('[data-act=copysum]').length === 3, 'quick copy buttons for today, this week and all');
+  const wkText = sm().value;
+  sm().value = 'تعديل على الأسبوع'; sm().dispatchEvent(new W.Event('input', { bubbles: true }));
+  click('[data-act=sumtab][data-t=day]'); await sleep(100);
+  ok2(sm().value.startsWith('تغييرات النهارده') && sm().value !== wkText, "today's page has today's summary, apart from the week");
+  click('[data-act=sumtab][data-t=all]'); await sleep(100);
+  ok2(sm().value.startsWith('كل التغييرات من'), 'the all page covers every week');
+  click('[data-act=sumtab][data-t="' + st[st.length - 2] + '"]'); await sleep(100);
+  ok2(sm().value === 'تعديل على الأسبوع', "an edit on one page stays on that page only");
+  click('[data-act=sumreset]'); await sleep(100);
+  click('[data-act=copysum][data-t=day]'); await sleep(100);
+  ok2(sm().value.startsWith('تغييرات النهارده'), 'with no clipboard, the copy button opens that page to copy from');
 }
 
 click('[data-act=atab][data-t=today]'); await sleep(100); ok2(!!$('.kpis') && !$('#sum'), 'the today tab shows the counts and today\'s sessions');
