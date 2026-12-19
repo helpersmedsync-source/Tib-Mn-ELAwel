@@ -125,7 +125,7 @@ footer{max-width:640px;margin:auto;padding:0 16px calc(40px + env(safe-area-inse
 .redit{flex-wrap:wrap}.redit input{flex:1 1 140px;width:auto}.redit .btn{min-height:40px;padding:0 12px}
 .att{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
 .att audio{width:100%;max-width:320px;height:40px}
-.ph{max-width:180px;max-height:180px;border-radius:10px;cursor:zoom-in;object-fit:cover}
+.ph{width:180px;height:180px;max-width:100%;border-radius:10px;cursor:zoom-in;object-fit:cover;background:var(--line)}
 .pdfchip{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 10px;cursor:pointer;font-size:14px;max-width:100%}
 .pdfchip b{background:var(--bad);color:#fff;border-radius:6px;padding:0 6px;font-size:12px}
 .pdfchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

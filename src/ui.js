@@ -78,13 +78,15 @@ async function fileUrl(id) {
   if (URLS.has(id)) return URLS.get(id);
   const p = api.getFileBlob(id).then(b => b ? URL.createObjectURL(b) : null).catch(() => null);
   URLS.set(id, p);
-  const u = await p; if (!u) URLS.delete(id); return u;
+  const u = await p; if (!u) URLS.delete(id); else READY.set(id, u); return u;
 }
+// Files already loaded on this phone go straight into the page, so a picture doesn't blink out and back on every update.
+const READY = new Map();
 function attHtml(list) {
   if (!list || !list.length) return '';
   return '<div class="att">' + list.map(f =>
     f.k === 'voice' ? '<audio controls preload="none" data-f="' + esc(f.id) + '" aria-label="رسالة صوتية"></audio>' :
-    f.k === 'photo' ? '<img alt="صورة مرفقة" class="ph" data-f="' + esc(f.id) + '" data-act="photo">' :
+    f.k === 'photo' ? '<img alt="صورة مرفقة" class="ph" data-f="' + esc(f.id) + '" data-act="photo"' + (READY.has(f.id) ? ' src="' + esc(READY.get(f.id)) + '"' : '') + '>' :
     '<button type="button" class="pdfchip" data-act="pdf" data-f="' + esc(f.id) + '" data-n="' + esc(f.name) + '"><b>PDF</b><span>' + esc(f.name) + '</span></button>').join('') + '</div>';
 }
 function linksHtml(l) {
@@ -754,7 +756,10 @@ function fillKeeps() {
     ph.replaceWith(n);
   });
 }
+let lastScroll = 0, scrollT = 0;
 function render(force) {
+  // While a finger is scrolling, an update from the database waits until the page stops, so nothing moves under it.
+  if (!force && Date.now() - lastScroll < 900) { clearTimeout(scrollT); scrollT = setTimeout(() => render(), 950 - (Date.now() - lastScroll)); return; }
   if (Date.now() < holdUntil) { clearTimeout(holdT); holdT = setTimeout(() => render(true), holdUntil - Date.now()); return; }
   const a = document.activeElement;
   if (!force && a && app().contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') { pending = true; return; }
@@ -825,7 +830,11 @@ function wire() {
   document.addEventListener('touchstart', e => { const t = e.touches[0]; if (t) tg = { x: t.clientX, y: t.clientY, sy: window.scrollY, moved: false, end: 0 }; }, { passive: true, capture: true });
   document.addEventListener('touchmove', e => { const t = e.touches[0]; if (tg && t && (Math.abs(t.clientY - tg.y) > 10 || Math.abs(t.clientX - tg.x) > 10)) tg.moved = true; }, { passive: true, capture: true });
   document.addEventListener('touchend', () => { if (tg) tg.end = Date.now(); }, { passive: true, capture: true });
-  document.addEventListener('click', e => { if (tg && tg.end && Date.now() - tg.end < 700 && (tg.moved || Math.abs(window.scrollY - tg.sy) > 6)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  document.addEventListener('scroll', () => { lastScroll = Date.now(); }, { passive: true, capture: true });
+  document.addEventListener('click', e => {
+    const swiped = tg && tg.end && Date.now() - tg.end < 700 && (tg.moved || Math.abs(window.scrollY - tg.sy) > 6);
+    if (swiped || (tg && Date.now() - lastScroll < 250)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
   document.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 50));
   document.addEventListener('click', e => { if (!e.target.closest('#thm,#thmMenu')) thmMenu(false); }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') thmMenu(false); });
