@@ -804,7 +804,14 @@ export function setup(theApi) {
   paintThm(); setTimeout(hideSplash, 3000);
   window.addEventListener('online', () => { paintSync(); api.bump(); });
   window.addEventListener('offline', paintSync);
-  window.addEventListener('tib-update', () => { newVer = true; paintSync(); });
+  // A new version loads by itself when nothing is half typed or still uploading; otherwise the pill offers it.
+  const safeReload = () => {
+    const a = document.activeElement, typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox';
+    const st = api.syncState();
+    return !typing && !openF && !pend && !lmsEdit && !busy && !ownFor && !pinDraft.trim() && !bulkTxt.trim() && !Object.keys(sumEdit).length && st.online && !st.pending;
+  };
+  window.addEventListener('tib-update', () => { newVer = true; paintSync(); if (safeReload()) setTimeout(() => { if (safeReload()) location.reload(); }, 400); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && newVer && safeReload()) location.reload(); });
   api.bump();
   document.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.k && d.isConnected) dOpen[d.dataset.k] = d.open; }, true);
   api.watchPublic(TODAY(), (k, v) => { if (k === 'err') { console.warn(v); return; } S[k] = v; later(); if (k === 'pubItems' || k === 'tree') schedReconcile(); });
