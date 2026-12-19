@@ -55,8 +55,10 @@ p{margin:6px 0}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .tags button{min-height:38px;border-radius:99px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:14px;cursor:pointer}
 .tags button[aria-pressed=true]{background:var(--deep2);border-color:var(--deep2);color:#fff}
-textarea,input[type=text],input[type=date],input[type=time],input[type=password],select{width:100%;max-width:100%;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background-color:var(--bg)}
-input[type=text],input[type=date],input[type=time],input[type=password],select{min-height:46px}
+textarea,input[type=text],input[type=date],input[type=time],input[type=password],input[type=search],input[type=url],select{width:100%;max-width:100%;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background-color:var(--bg)}
+input[type=text],input[type=date],input[type=time],input[type=password],input[type=search],input[type=url],select{min-height:46px}
+input[type=search]{-webkit-appearance:none;appearance:none;color:inherit;font-family:inherit}
+input[type=url]{color:inherit;font-family:inherit}
 input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;text-align:start}
 input::-webkit-date-and-time-value{text-align:start;min-height:1.6em}
 label.f{min-width:0;overflow:hidden;padding:1px}
@@ -298,7 +300,7 @@ header{padding-top:calc(env(safe-area-inset-top) + 14px)}
 .card.pin b{color:var(--accink)}
 .card.pin p{margin:6px 0 0}
 .bsearch{margin:14px 0 4px}
-.bsearch input{border-radius:999px;padding-inline:16px}
+.bsearch input{border-radius:999px;padding-inline:16px;background-color:var(--card)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .sib{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--okbg,rgba(0,0,0,.03));border:1px dashed var(--line)}
 .sib p{margin:4px 0}
