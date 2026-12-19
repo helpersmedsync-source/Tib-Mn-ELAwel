@@ -1,5 +1,5 @@
 // Quick notifications: who gets a "confirm it", when admins hear a change was confirmed, messages and the update notice.
-import { planEntries, planMsgs, planUpd } from '../scripts/notify.mjs';
+import { planEntries, planMsgs, planUpd, planSubs } from '../scripts/notify.mjs';
 import * as L from '../src/logic.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : '  FAIL ') + m); if (!c) fails++; };
 const today = '2026-12-16';
@@ -65,5 +65,30 @@ ok(m.length === 1 && m[0].uid === 'u2' && m[0].title === 'رسالة من سار
 m = planUpd({ upd: { n: 'رسايل', v: 123 }, members, push });
 ok(m.length === 7 && m[0].hash.startsWith('?fresh=123') && m[0].body.includes('رسايل'), 'update notice to all ' + m.length + ' phones');
 
+
+// Students who asked for notes about their group on the open batch page.
+{ const P = [
+    { id: 's_a', kind: 's', d: today, title: 'Pharma محاضرة', forL: 'جروب A', grp: 'A', byAdm: true, txt: 'اتنقلت Buss.120' },
+    { id: 's_b', kind: 's', d: today, title: 'ANA عملي', forL: 'جروبات B1 لـ B5', gs: ['B1', 'B2', 'B3', 'B4', 'B5'], byAdm: false, items: [{ tags: ['جزء اتشال'], t: 'سلايد 4' }] },
+    { id: 'l_x', kind: 'l', d: today, subj: 'Pathology', lt: 'تسجيل محاضرة', txt: 'التسجيل نزل' }];
+  const subs = { s1: { t: 'tok1', g: 'A3' }, s2: { t: 'tok2', g: 'B2' }, s3: { t: 'tok3', g: 'C9' }, s4: { g: 'A1' } };
+  const n = planSubs({ fresh: P, subs });
+  const of = id => n.find(x => x.sub === id);
+  ok(of('s1') && of('s1').body.includes('2 تغييرات') && of('s1').body.includes('Pharma'), 'A3 hears about the group A lecture and the lecture note: ' + (of('s1') || {}).body);
+  ok(of('s2') && of('s2').body.includes('ANA') && !of('s2').body.includes('Pharma'), 'B2 hears about its lab, not group A');
+  ok(of('s3') && of('s3').body.startsWith('Pathology'), 'C9 hears only about the lecture note: ' + (of('s3') || {}).body);
+  ok(!of('s4') && n.every(x => x.hash === '#batch'), 'a sign-up with no phone address gets nothing, and every note opens the batch page');
+  ok(planSubs({ fresh: [], subs }).length === 0, 'nothing new published, nothing sent'); }
+// What the batch page keeps for the whole module.
+{ const P = [
+    { id: 's_a', kind: 's', d: '2026-12-15', subj: 'Pharma', title: 'Pharma محاضرة', forL: 'جروب A', byAdm: false, items: [{ tags: ['جزء اتشال'], t: 'Lec 1 slide 26', files: [{ id: 'f1', k: 'pdf', name: 'x.pdf' }] }] },
+    { id: 's_b', kind: 's', d: '2026-12-16', subj: 'ANA', title: 'ANA محاضرة', forL: 'جروب B', byAdm: true, txt: 'المحاضرة في قاعة 120', files: [] },
+    { id: 'l_c', kind: 'l', d: '2026-12-16', subj: 'Pathology', lt: 'تسجيل محاضرة', txt: 'المحاضرة التانية ملغية', files: [{ id: 'f2', k: 'photo', name: 'p.jpg' }] }];
+  const old = { R: [{ id: 's_old', d: '2026-12-02', subj: 'ANA', title: 'قديم', tags: ['اتأجلت'], txt: '' }, { id: 's_mod', d: '2026-12-13', subj: 'BIO', title: 'في الموديول', tags: ['اتأجلت'], txt: '' }], F: [{ id: 'f0', k: 'pdf', name: 'old.pdf', subj: 'BIO', d: '2026-12-13' }] };
+  const { R, F } = L.moduleLists(P, old, '2026-12-14', '2026-12-12');
+  ok(R.map(x => x.id).join() === 's_mod,s_a,l_c', 'taken-out parts: tagged or said in words, kept from earlier in the module, not from before it: ' + R.map(x => x.id).join());
+  ok(F.map(f => f.id).join() === 'f0,f1,f2' && F.find(f => f.id === 'f1').subj === 'Pharma', 'every published file is kept with its subject');
+  const N = L.nextList([{ id: 'x', d: '2026-12-16', t: '08:30', subj: 'ANA', type: 'lec', grp: 'A', room: 'Buss.111' }, { id: 'y', d: '2026-12-15', subj: 'ANA', type: 'lec', grp: 'A' }, { id: 'z', d: '2026-12-25', subj: 'ANA', type: 'lec', grp: 'A' }], '2026-12-16');
+  ok(N.length === 1 && N[0].room === 'Buss.111', 'the open page gets the next few days of the schedule only'); }
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

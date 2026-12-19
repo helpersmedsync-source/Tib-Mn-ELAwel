@@ -79,6 +79,22 @@ export function planUpd({ upd, members, push }) {
   return phonesOf(members, push, () => true).map(p => ({ ...p, title: 'طب اتحدّث', body, hash: '?fresh=' + (upd.v || 1) + '#', tag: 'tib-upd' }));
 }
 
+// Students who asked for notes about their group (on the open batch page): one note per phone for what was newly published.
+// fresh = items on the batch page that weren't there at the last run; subs = { id: { t, g } }.
+export function planSubs({ fresh, subs }) {
+  const out = [];
+  for (const [sid, sb] of Object.entries(subs)) {
+    if (!sb || !sb.t || !sb.g) continue;
+    const mine = fresh.filter(p => p.kind === 'l' || L.hits(p, sb.g));
+    if (!mine.length) continue;
+    const one = mine[0], name = p => p.kind === 'l' ? p.subj + ' · ' + p.lt : p.title;
+    const txt = p => p.kind === 'l' || p.byAdm ? p.txt : (p.items || []).map(e => e.t || (e.tags || []).join('، ')).filter(Boolean).join('. ');
+    const body = mine.length === 1 ? name(one) + ': ' + cut(txt(one), 110) : mine.length + ' تغييرات جديدة تخصك: ' + mine.slice(0, 3).map(name).join('، ');
+    out.push({ sub: sid, token: sb.t, title: 'تغيير يخص ' + sb.g, body, hash: '#batch', tag: 'tib-sub' });
+  }
+  return out;
+}
+
 async function main() {
   const sa = process.env.FIREBASE_SERVICE_ACCOUNT;
   const emu = process.env.FIRESTORE_EMULATOR_HOST;
@@ -99,8 +115,12 @@ async function main() {
   const newUpd = upd && ms(upd.at) > (st.upd || 0) && (st.upd || st.since);
   const freshRaw = await all(db.collection('entries').where('at', '>', since));
   const msgs = await all(db.collection('msgs').where('at', '>', since));
-  if (!freshRaw.length && !msgs.length && !newUpd) {
-    if (!st.since) await mark.set({ since, upd: ms(upd && upd.at) }, { merge: true });
+  // What's on the open batch page now, against what was there at the last run.
+  const P = (((await db.doc('pub/tree').get()).data() || {}).P || []);
+  const ids = P.map(p => p.id), seen = Array.isArray(st.pub) ? new Set(st.pub) : null;
+  const freshPub = seen ? P.filter(p => !seen.has(p.id) && p.d >= L.addD(now.day, -1)) : [];
+  if (!freshRaw.length && !msgs.length && !newUpd && !freshPub.length) {
+    if (!st.since || !seen || ids.length !== seen.size) await mark.set({ since, upd: st.upd || ms(upd && upd.at), pub: ids }, { merge: true });
     console.log('Nothing new.'); return;
   }
 
@@ -118,10 +138,11 @@ async function main() {
   }
   out.push(...planMsgs({ msgs, reps, members, push }));
   if (newUpd) out.push(...planUpd({ upd: { ...upd, v: ms(upd.at) }, members, push }));
+  if (freshPub.length) out.push(...planSubs({ fresh: freshPub, subs: await byId('subs') }));
 
   const top = [...freshRaw, ...msgs].reduce((a, x) => (ms(x.at) > ms(a) ? x.at : a), since);
-  console.log(now.day + ': ' + freshRaw.length + ' new entries, ' + msgs.length + ' messages' + (newUpd ? ', an update notice' : '') + ' → ' + out.length + ' notification(s).');
-  if (dry) { out.forEach(m => console.log('  ' + m.uid + ' · ' + m.title + ': ' + m.body)); return; }
+  console.log(now.day + ': ' + freshRaw.length + ' new entries, ' + msgs.length + ' messages, ' + freshPub.length + ' newly published' + (newUpd ? ', an update notice' : '') + ' → ' + out.length + ' notification(s).');
+  if (dry) { out.forEach(m => console.log('  ' + (m.uid || 'student ' + m.sub) + ' · ' + m.title + ': ' + m.body)); return; }
   const fcm = getMessaging(app);
   let sent = 0;
   for (const m of out) {
@@ -131,10 +152,10 @@ async function main() {
     } catch (e) {
       const c = e && e.code || '';
       console.log('  could not send to one phone: ' + c);
-      if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') await db.doc('push/' + m.uid).delete();
+      if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') await db.doc(m.sub ? 'subs/' + m.sub : 'push/' + m.uid).delete();
     }
   }
-  await mark.set({ since: top, upd: newUpd ? ms(upd.at) : (st.upd || ms(upd && upd.at)), at: FieldValue.serverTimestamp() }, { merge: true });
+  await mark.set({ since: top, upd: newUpd ? ms(upd.at) : (st.upd || ms(upd && upd.at)), pub: ids, at: FieldValue.serverTimestamp() }, { merge: true });
   console.log('Sent ' + sent + '.');
 }
 

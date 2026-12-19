@@ -275,6 +275,14 @@ await denied(deleteDoc(doc(pub.db, 'pub', 'vase')), 'cannot delete the vase');
 ok(await pub.thank() === 2, 'a second thanks a moment later adds one more (waits out the one-second gap)');
 { const v = (await get(pub, 'pub', 'vase')).data(); ok(v.n === 2 && v.dn === 2, 'vase counts 2 today'); }
 
+console.log('Students sign up for notes about their group');
+{ const { serverTimestamp: sts } = await import('firebase/firestore');
+  await allowed(setDoc(doc(pub.db, 'subs', 'sub1'), { t: 'x'.repeat(40), g: 'A3', at: sts() }), 'a visitor signs up for group A3 notes');
+  await allowed(setDoc(doc(pub.db, 'subs', 'sub1'), { t: 'x'.repeat(40), g: 'B2', at: sts() }), 'and switches to B2');
+  await denied(getDoc(doc(pub.db, 'subs', 'sub1')), 'nobody can read the sign-ups');
+  await denied(setDoc(doc(pub.db, 'subs', 'sub2'), { t: 'x'.repeat(40), g: 'D1', at: sts() }), 'a group that does not exist is refused');
+  await denied(setDoc(doc(pub.db, 'subs', 'sub3'), { t: 'x'.repeat(40), g: 'A1', at: sts(), extra: 1 }), 'extra fields are refused');
+  await allowed(deleteDoc(doc(pub.db, 'subs', 'sub1')), 'the phone can stop its notes'); }
 await allowed(adm.setLms(lm.id, 'pub'), 'admin publishes the LMS item');
 await allowed(adm.decide(ss[1].id, { none: false, txt: 'المحاضرة في مدرج 2' }), 'admin publishes their own change');
 await adm.reconcile(await state(adm, { role: 'admin', id: sara.id }), TODAY, { force: true });

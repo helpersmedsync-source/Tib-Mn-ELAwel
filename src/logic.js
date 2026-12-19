@@ -99,7 +99,7 @@ export const owes = (st, es, rid) => st === 'missing' || (['wait', 'ready', 'hol
 // What the open batch page shows for a published session. No rep names.
 export function pubSession(s, es, d) {
   const dec = hard(d);
-  const base = { kind: 's', ref: s.id, d: s.d, t: s.t || '', title: title(s), forL: forL(s), grp: s.grp || null, ta: s.ta || null, ...(Array.isArray(s.gs) && s.gs.length ? { gs: s.gs } : {}) };
+  const base = { kind: 's', ref: s.id, d: s.d, t: s.t || '', title: title(s), subj: s.subj || '', forL: forL(s), grp: s.grp || null, ta: s.ta || null, ...(Array.isArray(s.gs) && s.gs.length ? { gs: s.gs } : {}) };
   if (dec) return { ...base, byAdm: true, txt: dec.txt || '', files: dec.files || [], items: [], ...(dec.ed ? { ed: true } : {}) };
   const items = es.filter(e => e.k === 'change' || e.k === 'add').sort(byTime)
     .map(e => ({ tags: e.tags || [], t: e.t || '', files: e.files || [] }));
@@ -128,6 +128,26 @@ export function canon(x) {
 // The whole batch page in one list, so a visitor reads one document instead of one per item.
 // How many days back the app loads and the batch page shows. Shorter means fewer reads on the free plan.
 export const WIN = 14;
+// What the open batch page keeps for the whole module, beyond the last two weeks: parts taken out or put off,
+// and every published file. old = what the page held before; since = the start of the two-week window; ms = module start.
+const CUT_TAGS = ['جزء اتشال', 'اتأجلت', 'اتلغت'];
+const CUT_WORDS = /اتشال|اتشالت|اتأجل|ملغي|ملغيه|ملغية|مش عليكم|مش علينا|مش مطلوب/;
+export function cutOf(p) {
+  const tags = p.byAdm ? [] : [...new Set((p.items || []).flatMap(e => e.tags || []).filter(t => CUT_TAGS.includes(t)))];
+  const txt = p.kind === 'l' ? p.txt || '' : p.byAdm ? p.txt || '' : (p.items || []).map(e => e.t).filter(Boolean).join('\n');
+  if (!tags.length && !CUT_WORDS.test(txt)) return null;
+  return { id: p.id, d: p.d, subj: p.subj || '', title: p.kind === 'l' ? (p.subj + ' · ' + p.lt) : p.title, forL: p.forL || '', tags, txt: txt.slice(0, 600) };
+}
+export function moduleLists(P, old, since, ms) {
+  const keepOld = (xs, key) => (Array.isArray(xs) ? xs : []).filter(x => x.d < since && (!ms || x.d >= ms));
+  const R = keepOld(old && old.R).concat(P.map(cutOf).filter(Boolean)).sort(byTime);
+  const F = keepOld(old && old.F).concat(P.flatMap(p => pubFiles(p).map(f => ({ id: f.id, k: f.k, name: f.name || '', subj: p.subj || '', d: p.d, ref: p.id })))).sort(byTime);
+  const seen = new Set(); const Fu = F.filter(f => !seen.has(f.id) && seen.add(f.id));
+  return { R: R.slice(-300), F: Fu.slice(-400) };
+}
+// Sessions from today on, for the open page's "tomorrow for your group".
+export const nextList = (sessions, today, days = 3) => sessions.filter(s => s.d >= today && s.d <= addD(today, days)).sort(byTime)
+  .map(s => ({ id: s.id, d: s.d, t: s.t || '', e: s.e || '', subj: s.subj, type: s.type, room: s.room || '', ...(s.grp ? { grp: s.grp } : {}), ...(s.ta ? { ta: s.ta } : {}), ...(Array.isArray(s.gs) && s.gs.length ? { gs: s.gs } : {}) }));
 export function pageList(want) {
   let out = Object.keys(want).sort().map(id => ({ id, ...want[id] }));
   while (out.length && JSON.stringify(out).length > 800000) { out.sort(byTime); out = out.slice(1); out.sort((a, b) => a.id < b.id ? -1 : 1); }

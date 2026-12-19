@@ -485,7 +485,7 @@ function vSettings() {
   return seg('settings') + flashHtml() + '<h1>الإعدادات</h1>' +
     (can('app') ? '<h2>اسم التطبيق</h2><div class="card"><label class="f">الاسم اللي الكل بيشوفه<input type="text" maxlength="30" data-in="cfg" data-k="app" value="' + esc(C().app) + '"></label><p class="sm mute">بيتغير جوه الموقع كله وفي ملخص الواتساب. اسم الأيقونة على الشاشة الرئيسية بيفضل طب.</p></div>' : '') +
     (can('upd') ? '<h2>فيه تحديث للتطبيق</h2><div class="card"><p class="sm mute">لما تنزل نسخة جديدة، ابعت للكل تنبيه. اللي يدوس عليه بيفتح التطبيق على الجديد على طول، ومش محتاج يضيفه للشاشة تاني.</p><label class="f">إيه الجديد (اختياري)<input type="text" maxlength="120" data-in="updn" value="' + esc(updNote) + '" placeholder="مثلا: رسايل بين ' + wRs() + '"></label><div class="row"><button class="btn pri" data-act="updsend">ابعت التنبيه للكل</button></div></div>' : '') +
-    (can('module') ? '<h2>الموديول والامتحان</h2><div class="card"><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">أول يوم في الموديول (الأسبوع الأول)<input type="date" data-in="ms" value="' + esc(C().ms || '') + '"></label></div>' + examRows() + '<p class="sm mute">اسم الموديول بيظهر في صفحة الدفعة والملخص. أول يوم في الموديول بيحدد الأسبوع الأول والتاني… في صفحة الدفعة، فغيّره مع كل موديول جديد. العداد فوق الشجرة بيعد لأقرب امتحان، ولما يعدي بيروح للي بعده. للعملي اللي على يومين حط اليوم التاني.</p></div>' : '') +
+    (can('module') ? '<h2>الموديول والامتحان</h2><div class="card"><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">أول يوم في الموديول (الأسبوع الأول)<input type="date" data-in="ms" value="' + esc(C().ms || '') + '"></label><label class="f">لينك درايف الدفعة<input type="url" dir="ltr" data-in="drive" placeholder="https://drive.google.com/..." value="' + esc(C().drive || '') + '"></label></div>' + examRows() + '<p class="sm mute">اسم الموديول بيظهر في صفحة الدفعة والملخص. أول يوم في الموديول بيحدد الأسبوع الأول والتاني… في صفحة الدفعة، فغيّره مع كل موديول جديد. العداد فوق الشجرة بيعد لأقرب امتحان، ولما يعدي بيروح للي بعده. للعملي اللي على يومين حط اليوم التاني.</p></div>' : '') +
     (canN('roles') || canN('anames') || canN('tan') ? '<h2>الأسامي</h2><div class="card">' : '') +
     (canN('roles') ? '<p class="sm mute">سمّي الأدوار زي ما الدفعة بتقولها، مثلا "ليدر" بدل "' + esc(C().rep) + '". الكلام في كل الشاشات بيتغير معاها.</p><div class="grid2">' +
       fld('rep', 'اللي بيسجل') + fld('reps', 'الجمع') + fld('adm', 'الإدارة') + fld('ta', 'المسؤول عن العملي') + '</div>' : '') +
@@ -644,16 +644,22 @@ let thxBusy = null;
 let bq = '';
 const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 const itemText = s => s.kind === 'l' ? [s.subj, s.lt, s.txt].join(' ') : [s.title, s.forL, s.txt, ...(s.items || []).map(e => (e.tags || []).join(' ') + ' ' + e.t)].join(' ');
+// Share one change straight to a WhatsApp group (or whatever the phone offers).
+const shareBtn = id => '<button class="btn ghost shr" data-act="share" data-i="' + esc(id) + '" aria-label="شارك على واتساب">شارك</button>';
+function shareText(p) {
+  const body = p.kind === 'l' ? p.txt : p.byAdm ? p.txt : (p.items || []).map(e => ((e.tags || []).length ? '[' + e.tags.join('، ') + '] ' : '') + (e.t || '')).join('\n');
+  return (p.kind === 'l' ? p.subj + ' · ' + p.lt : p.title + ' (' + p.forL + ')') + '، ' + dfull(p.d) + '\n' + String(body || '').trim() + '\n\nالتفاصيل: ' + link() + '#batch';
+}
 function batchList() {
   const g = LS.get('group') || '', only = LS.get('only') === '1', T = TODAY();
   let items = S.pubItems.filter(p => p.kind === 's' || p.kind === 'l');
   if (only && g) items = items.filter(s => s.kind === 'l' || L.hits(s, g));
   items.sort(L.byTime);
   const card = s => s.kind === 'l'
-    ? '<article class="card item"><div class="th"><div><h3>' + esc(s.subj) + ' · ' + esc(s.lt) + '</h3><div class="meta">' + (s.t ? ft(s.t) + ' · ' : '') + 'محاضرة أو LMS' + (s.ed ? ' · اتعدّلت بعد النشر' : '') + '</div></div></div><p style="white-space:pre-line">' + esc(s.txt) + '</p>' + linksHtml(s) + attHtml(s.files) + '<div class="row thxrow"><span></span>' + thxBtn(s.id) + '</div></article>'
+    ? '<article class="card item"><div class="th"><div><h3>' + esc(s.subj) + ' · ' + esc(s.lt) + '</h3><div class="meta">' + (s.t ? ft(s.t) + ' · ' : '') + 'محاضرة أو LMS' + (s.ed ? ' · اتعدّلت بعد النشر' : '') + '</div></div></div><p style="white-space:pre-line">' + esc(s.txt) + '</p>' + linksHtml(s) + attHtml(s.files) + '<div class="row thxrow">' + shareBtn(s.id) + thxBtn(s.id) + '</div></article>'
     : '<article class="card item' + (L.hits(s, g) ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(s.title) + '</h3><div class="meta">' + ft(s.t) + ' · ' + esc(s.forL) + '</div></div>' + (L.hits(s, g) ? '<span class="chip missing">يخصك</span>' : '') + '</div>' +
       (s.byAdm ? '<p style="white-space:pre-line">' + esc(s.txt) + '</p>' + attHtml(s.files) : (s.items || []).map(e => '<p>' + (e.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + esc(e.t) + '</p>' + attHtml(e.files)).join('')) +
-      '<div class="row thxrow"><p class="sm mute">' + (s.ed ? 'اتعدّلت بعد النشر' : s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p>' + thxBtn(s.id) + '</div></article>';
+      '<div class="row thxrow"><p class="sm mute">' + (s.ed ? 'اتعدّلت بعد النشر' : s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p><span class="row" style="margin:0;gap:6px">' + shareBtn(s.id) + thxBtn(s.id) + '</span></div></article>';
   const byDay = xs => { let last = '', o = ''; xs.forEach(s => { if (s.d !== last) { o += '<h3 class="dayh">' + (s.d === T ? 'النهارده، ' : s.d === L.addD(T, 1) ? 'بكرة، ' : '') + dfull(s.d) + '</h3>'; last = s.d; } o += card(s); }); return o; };
   const q = norm(bq);
   if (q) {
@@ -665,14 +671,63 @@ function batchList() {
   return ((daily.length ? '<section class="wkbox day"><h2 class="wkh">النشر اليومي</h2>' + byDay(daily) + '</section>' : '') +
     (past.length ? '<h2 class="wkh">الأسابيع اللي فاتت</h2>' + weekTabs('b', past, byDay) : '')) || '<div class="card mute">مفيش تغييرات' + (only && g ? ' تخص ' + g : '') + ' لحد دلوقتي.</div>';
 }
+// The open batch page has four parts: the changes, tomorrow for your group, what was taken out of the syllabus, and the files.
+const BTABS = [['ch', 'اللي اتغير'], ['tmr', 'جدولي'], ['cut', 'اللي اتشال'], ['files', 'الملفات']];
+let cutSubj = '', fileSubj = '', tmrDay = '';
+const driveUrl = () => { const u = C().drive; return typeof u === 'string' && /^https:\/\/(drive|docs)\.google\.com\//.test(u) ? u : ''; };
+function vTomorrow(g) {
+  const T = TODAY(), N = (S.tree && S.tree.N) || [];
+  if (!g) return '<div class="card mute">اختار جروبك فوق عشان تشوف جدولك.</div>';
+  const mine = N.filter(s => L.hits(s, g));
+  const days = [...new Set(mine.map(s => s.d))].sort();
+  if (!days.length) return '<div class="card mute">مفيش حصص لـ ' + esc(g) + ' في الأيام الجاية في الجدول لحد دلوقتي.</div>';
+  const d = days.includes(tmrDay) ? tmrDay : days.includes(T) && nowT() < '16:00' ? T : (days.find(x => x > T) || days[days.length - 1]);
+  const pub = Object.fromEntries((S.pubItems || []).filter(p => p.kind === 's').map(p => [p.ref, p]));
+  return '<div class="wktabs" role="tablist">' + days.map(x => '<button role="tab" data-act="tmrday" data-d="' + x + '" aria-selected="' + (x === d) + '">' + (x === T ? 'النهارده' : x === L.addD(T, 1) ? 'بكرة' : esc(dfull(x).split('،')[0])) + '</button>').join('') + '</div>' +
+    '<section class="wkbox"><h2 class="wkh">' + esc(dfull(d)) + ' · ' + esc(g) + '</h2>' + mine.filter(s => s.d === d).map(s => {
+      const p = pub[s.id];
+      return '<article class="card item' + (p ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + ft(s.t) + (s.e ? ' لـ ' + ft(s.e) : '') + (s.room ? ' · ' + esc(s.room) : '') + '</div></div>' + (p ? '<span class="chip missing">فيه تغيير</span>' : '') + '</div>' +
+        (p ? '<p style="white-space:pre-line">' + esc(p.byAdm ? p.txt : (p.items || []).map(e => (e.tags || []).join('، ') + (e.t ? ' ' + e.t : '')).join('\n')) + '</p>' : '') + '</article>';
+    }).join('') + '</section><p class="sm mute">الجدول ده من جدول الموديول، والتغييرات بتظهر عليه أول ما تتنشر.</p>';
+}
+function vCut() {
+  const R = (S.tree && S.tree.R) || [], subs = [...new Set(R.map(x => x.subj).filter(Boolean))].sort();
+  if (!R.length) return '<div class="card mute">لسه مفيش حاجة اتشالت أو اتأجلت في الموديول ده.</div>';
+  const sj = subs.includes(cutSubj) ? cutSubj : '';
+  const xs = R.filter(x => !sj || x.subj === sj).slice().sort((a, b) => (a.subj || '').localeCompare(b.subj || '') || L.byTime(a, b));
+  let last = '', o = '';
+  xs.forEach(x => { if (!sj && x.subj !== last) { o += '<h3 class="dayh">' + esc(x.subj || 'مواد تانية') + '</h3>'; last = x.subj; }
+    o += '<article class="card item"><div class="th"><div><h3>' + esc(x.title) + '</h3><div class="meta">' + esc(dfull(x.d)) + (x.forL ? ' · ' + esc(x.forL) : '') + '</div></div></div><p>' + (x.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + '</p><p style="white-space:pre-line">' + esc(x.txt) + '</p></article>'; });
+  return '<p class="sm mute">كل جزء اتشال أو اتأجل أو اتلغى من أول الموديول، عشان تذاكر وإنت عارف.</p>' +
+    '<div class="wktabs" role="tablist"><button role="tab" data-act="cutsubj" data-s="" aria-selected="' + !sj + '">كل المواد <span class="chip">' + R.length + '</span></button>' + subs.map(x => '<button role="tab" data-act="cutsubj" data-s="' + esc(x) + '" aria-selected="' + (x === sj) + '">' + esc(x) + ' <span class="chip">' + R.filter(y => y.subj === x).length + '</span></button>').join('') + '</div>' + o;
+}
+function vFiles() {
+  const F = ((S.tree && S.tree.F) || []).slice().reverse(), subs = [...new Set(F.map(x => x.subj).filter(Boolean))].sort(), du = driveUrl();
+  const sj = subs.includes(fileSubj) ? fileSubj : '';
+  const xs = F.filter(x => !sj || x.subj === sj);
+  return (du ? '<a class="card drive" href="' + esc(du) + '" target="_blank" rel="noopener noreferrer"><b>درايف الدفعة</b><span class="sm mute">كل المحاضرات والملفات على جوجل درايف</span></a>' : '') +
+    (F.length ? '<div class="wktabs" role="tablist"><button role="tab" data-act="filesubj" data-s="" aria-selected="' + !sj + '">كل المواد <span class="chip">' + F.length + '</span></button>' + subs.map(x => '<button role="tab" data-act="filesubj" data-s="' + esc(x) + '" aria-selected="' + (x === sj) + '">' + esc(x) + ' <span class="chip">' + F.filter(y => y.subj === x).length + '</span></button>').join('') + '</div>' +
+      '<div class="card">' + attHtml(xs.filter(f => f.k !== 'voice')) + (xs.some(f => f.k === 'voice') ? '<p class="sm mute" style="margin-top:10px">تسجيلات صوت</p>' + attHtml(xs.filter(f => f.k === 'voice')) : '') + '</div>'
+      : '<div class="card mute">لسه مفيش ملفات اتنشرت.</div>');
+}
+function subCard(g) {
+  if (!g || !VAPID() || !('Notification' in window) || !('serviceWorker' in navigator)) return '';
+  const sub = LS.get('sub'), subG = LS.get('subg');
+  if (sub && subG === g) return '<div class="row subrow"><span class="sm">بيجيلك تنبيه بتغييرات ' + esc(g) + '</span><button class="btn ghost" data-act="unsub">وقّف التنبيه</button></div>';
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) && !(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  return '<div class="row subrow"><button class="btn" data-act="sub">' + (sub ? 'خلّي التنبيه لـ ' + esc(g) + ' بدل ' + esc(subG) : 'نبّهني بتغييرات ' + esc(g)) + '</button>' + (ios ? '<span class="sm mute">على الآيفون لازم تضيف التطبيق للشاشة الرئيسية الأول</span>' : '') + '</div>';
+}
 function vBatch() {
-  const g = LS.get('group') || '', only = LS.get('only') === '1', pin = C().pin;
+  const g = LS.get('group') || '', only = LS.get('only') === '1', pin = C().pin, bt = BTABS.some(x => x[0] === LS.get('btab')) ? LS.get('btab') : 'ch';
+  const body = bt === 'tmr' ? vTomorrow(g) : bt === 'cut' ? vCut() : bt === 'files' ? vFiles() :
+    '<label class="f bsearch"><span class="sr">دوّر</span><input type="search" data-in="bq" placeholder="دوّر على مادة أو كلمة، زي Pharma أو معمل" value="' + esc(bq) + '" autocomplete="off"></label>' +
+    '<div id="blist">' + batchList() + '</div>';
   return '<section class="bhero"><h1>اللي اتغير</h1><p class="mute">موديول ' + esc(C().mod) + '، آخر أسبوعين. مفتوحة للدفعة كلها من غير تسجيل.</p>' +
     '<div class="grid2" style="margin-top:12px"><label class="f">جروبك<select data-in="group"><option value="">اختار</option>' + L.ALLG.map(x => '<option' + (g === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' +
-    '<label class="f" style="display:flex;gap:8px;align-items:end;padding-bottom:10px"><input type="checkbox" data-in="only" ' + (only ? 'checked' : '') + ' style="width:22px;height:22px">اللي يخصني بس</label></div></section>' + strip() +
+    '<label class="f" style="display:flex;gap:8px;align-items:end;padding-bottom:10px"><input type="checkbox" data-in="only" ' + (only ? 'checked' : '') + ' style="width:22px;height:22px">اللي يخصني بس</label></div>' + subCard(g) + '</section>' + strip() +
     (pin && pin.t ? '<div class="card pin" role="note"><b>إعلان مهم</b><p style="white-space:pre-line">' + esc(pin.t) + '</p></div>' : '') +
-    '<label class="f bsearch"><span class="sr">دوّر</span><input type="search" data-in="bq" placeholder="دوّر على مادة أو كلمة، زي Pharma أو معمل" value="' + esc(bq) + '" autocomplete="off"></label>' +
-    '<div id="blist">' + batchList() + '</div>' +
+    '<div class="btabs" role="tablist">' + BTABS.map(([k, l]) => '<button role="tab" data-act="btab" data-t="' + k + '" aria-selected="' + (k === bt) + '">' + l + '</button>').join('') + '</div>' +
+    body +
     '<h2>شجرة الدفعة</h2><div class="treecard">' + keep('tree-batch', treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, name: x.n || '', ...x })), 'batch', null, S.vase.n)) + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
 }
 
@@ -1049,6 +1104,23 @@ function wire() {
       case 'exdel': { const xs = L.exams(C()); xs.splice(+b.dataset.i, 1); await run(api.setCfg({ exam: xs }), 'اتشال'); break; }
       case 'pinsave': { if (!can('pin')) return; const v = pinDraft.trim(); if (!v) { toast('اكتب الإعلان الأول'); return; } pinDraft = ''; await run(api.setCfg({ pin: { t: v, at: L.iso(new Date()) } }), 'الإعلان اتثبت فوق صفحة الدفعة'); break; }
       case 'pinoff': if (!can('pin')) return; await run(api.setCfg({ pin: null }), 'الإعلان اتشال'); break;
+      case 'btab': LS.set('btab', b.dataset.t); break;
+      case 'tmrday': tmrDay = b.dataset.d; break;
+      case 'cutsubj': cutSubj = b.dataset.s; break;
+      case 'filesubj': fileSubj = b.dataset.s; break;
+      case 'share': {
+        const p = (S.pubItems || []).find(x => x.id === b.dataset.i); if (!p) return;
+        const t = shareText(p);
+        if (navigator.share) { navigator.share({ text: t }).catch(() => {}); return; }
+        window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); return;
+      }
+      case 'sub': {
+        const g = LS.get('group'); if (!g) { toast('اختار جروبك الأول'); return; }
+        try { const id = await api.subGroup(VAPID(), g, LS.get('sub') || null); LS.set('sub', id); LS.set('subg', g); toast('تمام، هيجيلك تنبيه بأي تغيير يخص ' + g); }
+        catch (x) { const c = String(x && (x.code || x.message) || ''); toast(c.includes('denied') ? 'التنبيهات مقفولة من إعدادات الموبايل' : c.includes('unsupported') ? 'الموبايل ده مش بيدعم التنبيهات من هنا' : errMsg(x)); }
+        break;
+      }
+      case 'unsub': { const id = LS.get('sub'); if (id) await run(api.unsubGroup(id), 'التنبيه وقف'); LS.set('sub', ''); LS.set('subg', ''); break; }
       case 'wksel': wkSel[b.dataset.k] = wkSel[b.dataset.k] === b.dataset.w ? '' : b.dataset.w; break;
       case 'delsub': {
         if (!can('del')) return;
@@ -1140,6 +1212,7 @@ function wire() {
       await run(api.setCfg({ exam: L.exams({ exam: xs }) }), 'اتظبطت الامتحانات');
     }
     if (k === 'mod' && val.trim()) await run(api.setCfg({ mod: val.trim() }), 'اتحفظ');
+    if (k === 'drive') { const v = val.trim(); if (v && !/^https:\/\/(drive|docs)\.google\.com\//.test(v)) { toast('ده مش لينك جوجل درايف'); return; } await run(api.setCfg({ drive: v }), v ? 'لينك الدرايف اتحفظ' : 'لينك الدرايف اتشال'); }
     if (k === 'ms' && val) await run(api.setCfg({ ms: val }), 'اتحفظ: الأسبوع الأول بيبدأ من ' + dmon(wkOf(val)));
     if (k === 'photo' && pend && e.target.files.length) {
       const fs = [...e.target.files].slice(0, 10); let n = 0;

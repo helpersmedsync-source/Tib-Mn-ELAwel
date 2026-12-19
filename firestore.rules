@@ -39,9 +39,10 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isOwner();
       allow update: if isAdmin()
-        && changed().hasOnly(['app', 'mod', 'ms', 'pin', 'exam', 'examSet', 'rep', 'repF', 'reps', 'adm', 'ta', 'tan'])
+        && changed().hasOnly(['app', 'mod', 'ms', 'pin', 'drive', 'exam', 'examSet', 'rep', 'repF', 'reps', 'adm', 'ta', 'tan'])
         && (!changed().hasAny(['app']) || can('app'))
         && (!changed().hasAny(['mod', 'ms', 'exam', 'examSet']) || can('module'))
+        && (!changed().hasAny(['drive']) || (can('module') && (request.resource.data.drive == '' || (request.resource.data.drive is string && request.resource.data.drive.size() <= 300 && request.resource.data.drive.matches('https://(drive|docs)[.]google[.]com/.*')))))
         && (!changed().hasAny(['rep', 'repF', 'reps', 'adm', 'ta']) || canN('roles'))
         && (!changed().hasAny(['tan']) || canN('tan'))
         && (!changed().hasAny(['pin']) || (can('pin') && (request.resource.data.pin == null || (request.resource.data.pin.t is string && request.resource.data.pin.t.size() <= 400))));
@@ -60,6 +61,17 @@ service cloud.firestore {
     match /pub/tree {
       allow read: if true;
       allow write: if isMember();
+    }
+
+    // A phone on the open batch page that asked for notes about its group. Anyone may add or change one entry,
+    // nobody can list them; only the notification job (with its server key) reads them.
+    match /subs/{sid} {
+      allow read: if false;
+      allow create, update: if request.resource.data.keys().hasOnly(['t', 'g', 'at'])
+        && request.resource.data.t is string && request.resource.data.t.size() > 20 && request.resource.data.t.size() < 500
+        && request.resource.data.g is string && request.resource.data.g.matches('^[ABC]([1-9]|10)$')
+        && request.resource.data.at == request.time;
+      allow delete: if true;
     }
 
     // The batch's thank-you vase: anyone on the open batch page adds one flower at a time,

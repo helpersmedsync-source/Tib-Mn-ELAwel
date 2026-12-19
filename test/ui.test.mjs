@@ -52,11 +52,16 @@ ok2(W.document.querySelectorAll('.exrow').length === 3 && text().includes('ال�
 go('#batch'); await until(() => text().length > 50, 'batch page'); show('batch');
 ok2(!!$('.strip') && $('.strip').textContent.includes('امتحان الـ'), 'countdown shows the nearest exam: ' + ($('.strip') || {}).textContent);
 console.log('Batch page: day order, pets, thank-you vase');
+const L1 = await import('../src/logic.js');
 { const S = ui._S, T = new Date().toISOString().slice(0, 10), wk = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 1) % 7)); return x.toISOString().slice(0, 10); };
   const add = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const it = (id, d) => ({ id, kind: 's', ref: id, d, t: '08:30', title: 'Pharma محاضرة', forL: 'جروب A', grp: 'A', ta: null, byAdm: true, txt: 'اتغير المكان', files: [] });
   // A live update of the page can land mid-test, so the sample items are put back before each look.
-  const put = () => { S.pubItems = [it('pO', add(T, -8)), it('pT', T), it('pY', add(T, -1))]; S.tree = { L: [{ n: 'سارة', t: 1, l: 2, f: 0, p: 'cat' }, { n: 'عمر', t: 2, l: 1, f: 1, p: 'duck' }, { n: 'ليلى', t: 3, l: 0, f: 0 }], P: S.pubItems }; };
+  // Live updates from the emulator are held back here, so only the sample items show.
+  let own = false, fxT = S.tree, fxP = S.pubItems;
+  Object.defineProperty(S, 'tree', { configurable: true, get: () => fxT, set: v => { if (own) fxT = v; } });
+  Object.defineProperty(S, 'pubItems', { configurable: true, get: () => fxP, set: v => { if (own) fxP = v; } });
+  const put = () => { own = true; S.pubItems = [it('pO', add(T, -8)), it('pT', T), it('pY', add(T, -1))]; S.tree = { L: [{ n: 'سارة', t: 1, l: 2, f: 0, p: 'cat' }, { n: 'عمر', t: 2, l: 1, f: 1, p: 'duck' }, { n: 'ليلى', t: 3, l: 0, f: 0 }], P: S.pubItems }; own = false; };
   put();
   ui.render(true);
   const ids = () => [...W.document.querySelectorAll('[data-act=thx]')].map(b => b.dataset.i);
@@ -99,8 +104,29 @@ console.log('Batch page: day order, pets, thank-you vase');
   const tab2 = $('.wktabs [data-act=wksel]');
   tab2.dispatchEvent(touch('touchstart', 300)); tab2.dispatchEvent(touch('touchend'));
   tab2.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await sleep(300);
-  ok2(ids().join() === 'pT,pO', 'a real tap still opens it');
-  click('.wktabs [data-act=wksel]'); await sleep(300); }
+  ok2(ids().join() === 'pT,pO', 'a real tap still opens it ' + ids().join());
+  click('.wktabs [data-act=wksel]'); await sleep(300);
+  // Share a change: with no share sheet, it opens WhatsApp with the text.
+  let opened = ''; W.open = u => { opened = u; return null; };
+  click('[data-act=share][data-i=pT]'); await sleep(50);
+  ok2(opened.startsWith('https://wa.me/?text=') && decodeURIComponent(opened).includes('اتغير المكان') && decodeURIComponent(opened).includes('#batch'), 'شارك opens WhatsApp with the change and the link');
+  // The other parts of the page.
+  const T2 = L1.addD(T, 1);
+  const put2 = () => { put(); own = true; S.tree = { ...S.tree, N: [{ id: 'n1', d: T2, t: '08:30', e: '10:30', subj: 'ANA', type: 'lab', room: 'H.101', gs: ['A1', 'A2'] }, { id: 'n2', d: T2, t: '10:30', subj: 'Pharma', type: 'lec', room: 'Buss.111', grp: 'B' }],
+    R: [{ id: 'r1', d: add(T, -3), subj: 'Pharma', title: 'Pharma محاضرة', forL: 'جروب A', tags: ['جزء اتشال'], txt: 'Lec 1 slide 26' }, { id: 'r2', d: add(T, -2), subj: 'ANA', title: 'ANA محاضرة', forL: 'جروب B', tags: [], txt: 'المحاضرة التانية ملغية' }],
+    F: [{ id: 'fx', k: 'pdf', name: 'Pharma notes.pdf', subj: 'Pharma', d: add(T, -3) }] }; own = false; };
+  W.localStorage.setItem('tib-group', 'A1');
+  put2(); click('[data-act=btab][data-t=tmr]'); await sleep(300);
+  ok2(text().includes('ANA عملي') && text().includes('H.101') && !text().includes('Buss.111'), "جدولي shows A1's sessions with their room, not group B's");
+  put2(); click('[data-act=btab][data-t=cut]'); await sleep(300);
+  ok2(text().includes('Lec 1 slide 26') && text().includes('ملغية') && W.document.querySelectorAll('[data-act=cutsubj]').length === 3, 'اللي اتشال lists the parts taken out, with a button per subject');
+  put2(); click('[data-act=cutsubj][data-s=ANA]'); await sleep(300);
+  ok2(text().includes('ملغية') && !text().includes('Lec 1 slide 26'), 'one subject at a time');
+  put2(); click('[data-act=btab][data-t=files]'); await sleep(300);
+  ok2(text().includes('Pharma notes.pdf'), 'الملفات lists the published files');
+  put2(); click('[data-act=btab][data-t=ch]'); await sleep(300);
+  ok2(!!$('input[data-in=bq]'), 'back to the changes');
+  W.localStorage.removeItem('tib-group'); put(); delete S.tree; delete S.pubItems; S.tree = fxT; S.pubItems = fxP; ui.render(true); }
 
 console.log('Owner edits a posted lecture note');
 { const { doc: dd, setDoc: sd, collection: cc } = await import('firebase/firestore');

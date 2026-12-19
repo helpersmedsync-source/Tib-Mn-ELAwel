@@ -126,6 +126,19 @@ export function makeApi(app, auth, db, opts = {}) {
     await setDoc(R('push', uid()), { t, on: true, at: serverTimestamp() });
     return t;
   }
+  // Anyone on the open batch page can ask for a note when a change for their group goes out. No sign-in:
+  // the phone keeps the id of its own entry, and only the notification job reads the list.
+  async function subGroup(vapidKey, g, sid) {
+    const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
+    if (!(await isSupported())) throw Object.assign(new Error('push'), { code: 'push/unsupported' });
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw Object.assign(new Error('push'), { code: 'push/denied' });
+    const t = await getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration: await navigator.serviceWorker.ready });
+    const id = sid || newId('subs');
+    await setDoc(R('subs', id), { t, g, at: serverTimestamp() });
+    return id;
+  }
+  const unsubGroup = sid => deleteDoc(R('subs', sid));
   async function refreshPush(vapidKey, known) {
     // On each open, if the phone already allowed notifications, keep the saved address current.
     if (!pushReady() || Notification.permission !== 'granted' || !uid()) return null;
@@ -331,12 +344,15 @@ export function makeApi(app, auth, db, opts = {}) {
     const leaves = live.slice().sort((a, b) => a.g.localeCompare(b.g, 'en', { numeric: true }))
       .map(r => ({ n: (r.name || '').trim().split(/\s+/)[0] || '', t: L.taOf(r.g), l: L.growth(r, S.entries, S.lms), f: Math.min(20, r.flowers || 0), ...(L.PETS[r.pet] ? { p: r.pet } : {}) }));
     const tr = S.tree || {};
-    if (L.canon(leaves) !== L.canon(tr.L || []) || !Array.isArray(tr.P) || L.canon(P.map(p => { const { at, ...r } = p; return r; })) !== L.canon(tr.P.map(p => { const { at, ...r } = p; return r; }))) {
+    const ms = (S.cfg && S.cfg.ms) || L.DEFCFG.ms;
+    const ml = L.moduleLists(P, tr, since, ms), N = L.nextList(S.sessions, today);
+    const moved = L.canon(ml.R) !== L.canon(tr.R || null) || L.canon(ml.F) !== L.canon(tr.F || null) || L.canon(N) !== L.canon(tr.N || null);
+    if (moved || L.canon(leaves) !== L.canon(tr.L || []) || !Array.isArray(tr.P) || L.canon(P.map(p => { const { at, ...r } = p; return r; })) !== L.canon(tr.P.map(p => { const { at, ...r } = p; return r; }))) {
       // At most one page write per phone every 2 minutes, so phones that see things a little differently can't keep rewriting it.
       const wait = lastTree + 120000 - Date.now();
       if (wait > 0 && !opts.force) { await Promise.allSettled(jobs); return { n: jobs.length, retry: wait + 500 }; }
       lastTree = Date.now();
-      jobs.push(setDoc(R('pub', 'tree'), { L: leaves, P, at: serverTimestamp() }));
+      jobs.push(setDoc(R('pub', 'tree'), { L: leaves, P, R: ml.R, F: ml.F, N, at: serverTimestamp() }));
     }
     await Promise.allSettled(jobs);
     return { n: jobs.length };
@@ -344,7 +360,7 @@ export function makeApi(app, auth, db, opts = {}) {
 
   return {
     auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump, pushReady, enablePush, refreshPush, disablePush,
-    watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
+    watchPublic, watchMe, watchMember, subGroup, unsubGroup, signInKey, out, setupOwner,
     logEntry, reportLms, setAtt, uploadFile, getFileBlob, maxBytes,
     decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, delEntries, delLms, flower, unflower, setPet, setCfg, thank,
     addRep, renameRep, setSex, issueRepCode, removeRep, moveRep,
