@@ -1,5 +1,5 @@
 // طب service worker: keeps the page shell for offline opening. Data comes from Firestore's own cache.
-const V = '202612191953';
+const V = '202612192007';
 const SHELL = ['./', 'index.html', 'style.css?v=' + V, 'app.js?v=' + V, 'config.js?v=' + V, 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open('tib-' + V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== 'tib-' + V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -363,7 +363,7 @@ function vRep(asR) {
   const owedT = today.filter(s => !['pub', 'none'].includes(stOf(s)) || L.owes(stOf(s), ents(s.id), who)), doneT = today.filter(s => !owedT.includes(s));
   const inF = xs => !!openF && xs.some(s => s.id === openF.s);
   return strip() + (pv ? notes : '<details class="treecard tmini" data-k="mytree"' + det('mytree', first) + '><summary><svg width="26" height="32" viewBox="-14 -40 28 42" aria-hidden="true">' + leafMini('#5ea63b', '#ff6a3d') + '</svg><span><b>أهلا يا ' + esc(fn(r)) + '</b><span class="meta">' + (fl ? ' · معاك ' + (fl > 1 ? fl + ' ورد' : 'وردة') + ' شكر' : ' · ورقتك بتكبر كل يوم بتسجل فيه') + '</span></span><span class="sm mute tsee">الشجرة</span></summary><div class="meta">' + wR(r) + ' ' + r.g + ' · محاضرات جروب ' + r.g[0] + ' وعملي مجموعات ' + L.taOf(r.g) + ' و' + (L.taOf(r.g) + 5) + (p ? ' مع ' + esc(fn(p)) : '') + '</div>' +
-    treeSvg(liveLeaves(), 'rep', r.id, S.vase.n) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p>' + petPick(r) + '</details>' + notes + inbox(r)) +
+    keep('tree-rep', treeSvg(liveLeaves(), 'rep', r.id, S.vase.n)) + '<p class="sm" style="margin:6px 0 0">' + (fl ? 'على ورقتك ' + (fl > 1 ? 'ورد' : 'وردة') + ' شكر من ' + wA() + '. ' : '') + 'ورقتك بتكبر كل يوم بتسجل فيه.</p>' + petPick(r) + '</details>' + notes + inbox(r)) +
     '<h2>مهام النهارده <span class="chip ' + (left ? 'missing' : 'pub') + '">' + (left ? 'فاضل ' + left : 'خلصت كله') + '</span></h2>' +
     (today.length ? '<div class="prog" role="progressbar" aria-label="اللي خلص من مهام النهارده" aria-valuemin="0" aria-valuemax="' + today.length + '" aria-valuenow="' + (today.length - left) + '"><i style="width:' + Math.round(100 * (today.length - left) / today.length) + '%"></i></div><p class="sm mute">خلصت ' + (today.length - left) + ' من ' + today.length + '</p>' : '') +
     (owedT.length ? owedT.map(s => taskCard(s, r)).join('') : '<div class="card mute">' + (today.length ? 'خلصت كل اللي عليك النهارده، شكرا.' : 'مفيش حاجة عليك النهارده.') + '</div>') +
@@ -454,7 +454,7 @@ let sel = null, drag = null, justDragged = false, pop = null, delArm = null;
 // The batch tree, flower-giving and how often each leader logged. On the team page, for every admin.
 function teamTree() {
   const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
-  return ('<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg(liveLeaves(), 'admin', null, S.vase.n) + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
+  return ('<h2>شجرة الدفعة</h2><div class="treecard">' + keep('tree-admin', treeSvg(liveLeaves(), 'admin', null, S.vase.n)) + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
 }
 function vTeamLite() { return seg('team') + teamTree(); }
 function vTeam() {
@@ -671,7 +671,7 @@ function vBatch() {
     (pin && pin.t ? '<div class="card pin" role="note"><b>إعلان مهم</b><p style="white-space:pre-line">' + esc(pin.t) + '</p></div>' : '') +
     '<label class="f bsearch"><span class="sr">دوّر</span><input type="search" data-in="bq" placeholder="دوّر على مادة أو كلمة، زي Pharma أو معمل" value="' + esc(bq) + '" autocomplete="off"></label>' +
     '<div id="blist">' + batchList() + '</div>' +
-    '<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, name: x.n || '', ...x })), 'batch', null, S.vase.n) + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
+    '<h2>شجرة الدفعة</h2><div class="treecard">' + keep('tree-batch', treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, name: x.n || '', ...x })), 'batch', null, S.vase.n)) + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
 }
 
 // ---------- routing and render ----------
@@ -741,6 +741,19 @@ function setThm(t) {
   const root = document.documentElement; if (t === 'auto') delete root.dataset.theme; else root.dataset.theme = t;
   thmMenu(false); paintThm(); toast('المظهر: ' + THM[t]);
 }
+// The tree is a big drawing. Each screen update keeps the drawing that's already on screen when it hasn't changed,
+// instead of building it again, so scrolling over it stays smooth.
+const keepHtml = {}, keepNode = {};
+const hashS = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + t.length; };
+function keep(k, html) { keepHtml[k] = html; return '<div data-keep="' + k + '" data-h="' + hashS(html) + '"></div>'; }
+function fillKeeps() {
+  app().querySelectorAll('[data-keep]').forEach(ph => {
+    const k = ph.dataset.keep, h = keepHtml[k];
+    let n = keepNode[k];
+    if (!n || n.dataset.kh !== ph.dataset.h) { const t = document.createElement('div'); t.innerHTML = h; n = t.firstElementChild; if (!n) { ph.remove(); return; } n.dataset.kh = ph.dataset.h; keepNode[k] = n; }
+    ph.replaceWith(n);
+  });
+}
 function render(force) {
   if (Date.now() < holdUntil) { clearTimeout(holdT); holdT = setTimeout(() => render(true), holdUntil - Date.now()); return; }
   const a = document.activeElement;
@@ -765,7 +778,7 @@ function render(force) {
   // someone is scrolling (the tree is big), so only rebuild when the screen really changed.
   const same = !force && !pop && html === lastHtml && el.childElementCount > 0;
   lastHtml = html;
-  if (!same) el.innerHTML = html;
+  if (!same) { el.innerHTML = html; fillKeeps(); }
   paintDock(v); paintHello();
   if (html !== SKEL) hideSplash();
   if (!same) hydrate();
@@ -806,6 +819,13 @@ export function setup(theApi) {
 }
 
 function wire() {
+  // A finger that moves to scroll is not a tap: a click that comes at the end of a swipe or a scroll is dropped,
+  // so scrolling past cards, week buttons, pictures and files never opens them.
+  let tg = null;
+  document.addEventListener('touchstart', e => { const t = e.touches[0]; if (t) tg = { x: t.clientX, y: t.clientY, sy: window.scrollY, moved: false, end: 0 }; }, { passive: true, capture: true });
+  document.addEventListener('touchmove', e => { const t = e.touches[0]; if (tg && t && (Math.abs(t.clientY - tg.y) > 10 || Math.abs(t.clientX - tg.x) > 10)) tg.moved = true; }, { passive: true, capture: true });
+  document.addEventListener('touchend', () => { if (tg) tg.end = Date.now(); }, { passive: true, capture: true });
+  document.addEventListener('click', e => { if (tg && tg.end && Date.now() - tg.end < 700 && (tg.moved || Math.abs(window.scrollY - tg.sy) > 6)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   document.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 50));
   document.addEventListener('click', e => { if (!e.target.closest('#thm,#thmMenu')) thmMenu(false); }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') thmMenu(false); });

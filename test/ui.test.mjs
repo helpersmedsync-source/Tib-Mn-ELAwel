@@ -88,7 +88,19 @@ console.log('Batch page: day order, pets, thank-you vase');
   bqIn().value = 'كلمةمشموجودة'; bqIn().dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(50);
   ok2(ids().length === 0 && text().includes('مفيش حاجة فيها'), 'a search with no match says so');
   put(); bqIn().value = ''; bqIn().dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(50);
-  ok2(ids().join() === 'pT', 'clearing the search brings the boxes back'); }
+  ok2(ids().join() === 'pT', 'clearing the search brings the boxes back');
+  const tr0 = $('.tree'); put(); ui.render(true);
+  ok2($('.tree') === tr0, 'a screen update keeps the same tree drawing when it has not changed');
+  const touch = (type, y) => { const ev = new W.Event(type, { bubbles: true }); Object.defineProperty(ev, 'touches', { value: y === undefined ? [] : [{ clientX: 100, clientY: y }] }); return ev; };
+  const tab = $('.wktabs [data-act=wksel]');
+  tab.dispatchEvent(touch('touchstart', 300)); tab.dispatchEvent(touch('touchmove', 240)); tab.dispatchEvent(touch('touchend'));
+  tab.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await sleep(300);
+  ok2(ids().join() === 'pT', 'a click at the end of a swipe does not open the week');
+  const tab2 = $('.wktabs [data-act=wksel]');
+  tab2.dispatchEvent(touch('touchstart', 300)); tab2.dispatchEvent(touch('touchend'));
+  tab2.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await sleep(300);
+  ok2(ids().join() === 'pT,pO', 'a real tap still opens it');
+  click('.wktabs [data-act=wksel]'); await sleep(300); }
 
 console.log('Owner edits a posted lecture note');
 { const { doc: dd, setDoc: sd, collection: cc } = await import('firebase/firestore');
