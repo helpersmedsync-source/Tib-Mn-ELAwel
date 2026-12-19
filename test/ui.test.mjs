@@ -58,10 +58,17 @@ console.log('Batch page: day order, pets, thank-you vase');
   S.pubItems = [it('pO', add(T, -8)), it('pT', T), it('pY', add(T, -1))];
   S.tree = { L: [{ n: 'سارة', t: 1, l: 2, f: 0, p: 'cat' }, { n: 'عمر', t: 2, l: 1, f: 1, p: 'duck' }, { n: 'ليلى', t: 3, l: 0, f: 0 }], P: S.pubItems };
   ui.render(true);
-  const cards = [...W.document.querySelectorAll('[data-act=thx]')].map(b => b.dataset.i), boxes = W.document.querySelectorAll('.wkbox');
-  ok2(cards.join() === 'pT,pY,pO', "today's box first, then each week newest first: " + cards.join());
-  ok2(boxes.length === 3 && !!$('.wkbox.day [data-i=pT]') && text().includes('النشر اليومي') && !$('.wkbox.day [data-i=pY]'), 'today has its own daily box and each past week its own box');
-  ok2(![...boxes].some(b => b.querySelector('[data-i=pY]') && b.querySelector('[data-i=pO]')), 'two different weeks never share a box');
+  const ids = () => [...W.document.querySelectorAll('[data-act=thx]')].map(b => b.dataset.i);
+  const tabs = W.document.querySelectorAll('.wktabs [data-act=wksel]');
+  ok2(ids().join() === 'pT,pY', "today's box first, then only the newest past week: " + ids().join());
+  ok2(!!$('.wkbox.day [data-i=pT]') && text().includes('النشر اليومي') && tabs.length === 2 && text().includes('الأسابيع اللي فاتت'), 'past weeks sit as week buttons on top, one week shown at a time');
+  ok2([...tabs].map(b => b.dataset.w).join() === [...tabs].map(b => b.dataset.w).sort().join() && tabs[1].getAttribute('aria-selected') === 'true', 'the week buttons go oldest first, with the newest picked');
+  click('.wktabs [data-act=wksel]'); await sleep(100);
+  ok2(ids().join() === 'pT,pO', 'tapping the older week shows that week alone: ' + ids().join());
+  click('.wktabs [data-act=wksel]:last-child'); await sleep(100);
+  { const L0 = await import('../src/logic.js');
+    ok2(L0.weekNo('2026-12-19', '2026-12-12') === 2 && L0.weekNo('2026-12-24', '2026-12-12') === 2 && L0.weekNo('2026-12-18', '2026-12-12') === 1 && L0.weekNo('2026-12-26', '2026-12-12') === 3 && L0.weekNo('2026-12-11', '2026-12-12') === 0, 'weeks are numbered from the module start, Saturday to Friday');
+    ok2(L0.weekName(1) === 'الأسبوع الأول' && L0.weekName(2) === 'الأسبوع التاني' && L0.weekName(0) === '', 'weeks are named الأول، التاني…'); }
   ok2(!!$('.tree g.pet[aria-label*="قطة"]') && !!$('.tree g.pet[aria-label*="بطة"]'), "the leaders' pets show on the open batch page");
   ok2(!!$('.tree .vase') && text().includes('مزهرية شكر الدفعة'), 'the empty thank-you vase stands under the tree');
   const n0 = (S.vase && S.vase.n) || 0;
@@ -119,7 +126,7 @@ console.log('Owner corrects and adds to what went to the batch page');
   await pick('pdf', new File([new Uint8Array(200_000).map((_, i) => i % 17)], 'Patho extra.pdf', { type: 'application/pdf' }));
   click('[data-act=lmssave][data-id=patho1]');
   await until(() => { const l = ui._S.lms.find(x => x.id === 'patho1'); return l && (l.files || []).some(f => f.name === 'Patho extra.pdf'); }, 'a published lecture note can get a PDF added in its edit');
-  ok2(!!$('details[data-k="pubed-day"]') || W.document.querySelectorAll('details[data-k^="pubed-2"]').length >= 1, 'the published list is split into a daily box and week boxes');
+  ok2(!!$('.wktabs [data-k=a]'), 'the published list shows its weeks as week buttons');
 }
 
 console.log('Owner deletes a submission that waits for a decision');

@@ -306,7 +306,18 @@ const dOpen = {};
 const det = (k, def) => ((k in dOpen ? dOpen[k] : false) || def) ? ' open' : '';
 // Weeks start on Saturday. Used to give each week its own box.
 const wkOf = d => L.addD(d, -((L.parse(d).getDay() + 1) % 7));
-const wkName = w => { const t = wkOf(TODAY()); return w === t ? 'الأسبوع ده' : w === L.addD(t, -7) ? 'الأسبوع اللي فات' : 'أسبوع ' + dmon(w); };
+// A week's name by its number in the module (الأسبوع الأول، التاني…), or its date before the module started.
+const wkName = w => (L.weekName(L.weekNo(w, C().ms)) || 'أسبوع ' + dmon(w)) + (w === wkOf(TODAY()) ? ' (الأسبوع ده)' : '');
+const wkShort = w => (L.weekName(L.weekNo(w, C().ms)) || 'أسبوع ' + dmon(w)).replace(/^الأسبوع /, '');
+// One week at a time: a row of week buttons on top, oldest first, and the chosen week under it.
+const wkSel = {};
+function weekTabs(key, xs, body) {
+  const wks = [...new Set(xs.map(s => wkOf(s.d)))].sort();
+  if (!wks.length) return '';
+  const w = wks.includes(wkSel[key]) ? wkSel[key] : wks[wks.length - 1];
+  return '<div class="wktabs" role="tablist">' + wks.map(x => '<button role="tab" data-act="wksel" data-k="' + key + '" data-w="' + x + '" aria-selected="' + (x === w) + '">' + esc(wkShort(x)) + (x === wkOf(TODAY()) ? ' <span class="sm">(ده)</span>' : '') + ' <span class="chip">' + xs.filter(s => wkOf(s.d) === x).length + '</span></button>').join('') + '</div>' +
+    '<section class="wkbox"><h2 class="wkh">' + esc(wkName(w)) + '</h2>' + body(xs.filter(s => wkOf(s.d) === w)) + '</section>';
+}
 // Delete a submission for good, after a second tap.
 const delBtn = (x, lab) => can('del') ? '<button class="btn ghost" data-act="delsub" data-x="' + x + '"' + (delArm === x ? ' style="color:var(--bad)"' : '') + '>' + (delArm === x ? 'متأكد؟ امسح خالص' : lab) + '</button>' : '';
 let justIn = false;
@@ -448,7 +459,7 @@ function vSettings() {
   return seg('settings') + flashHtml() + '<h1>الإعدادات</h1>' +
     (can('app') ? '<h2>اسم التطبيق</h2><div class="card"><label class="f">الاسم اللي الكل بيشوفه<input type="text" maxlength="30" data-in="cfg" data-k="app" value="' + esc(C().app) + '"></label><p class="sm mute">بيتغير جوه الموقع كله وفي ملخص الواتساب. اسم الأيقونة على الشاشة الرئيسية بيفضل طب.</p></div>' : '') +
     (can('upd') ? '<h2>فيه تحديث للتطبيق</h2><div class="card"><p class="sm mute">لما تنزل نسخة جديدة، ابعت للكل تنبيه. اللي يدوس عليه بيفتح التطبيق على الجديد على طول، ومش محتاج يضيفه للشاشة تاني.</p><label class="f">إيه الجديد (اختياري)<input type="text" maxlength="120" data-in="updn" value="' + esc(updNote) + '" placeholder="مثلا: رسايل بين ' + wRs() + '"></label><div class="row"><button class="btn pri" data-act="updsend">ابعت التنبيه للكل</button></div></div>' : '') +
-    (can('module') ? '<h2>الموديول والامتحان</h2><div class="card"><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label></div>' + examRows() + '<p class="sm mute">اسم الموديول بيظهر في صفحة الدفعة والملخص. العداد فوق الشجرة بيعد لأقرب امتحان، ولما يعدي بيروح للي بعده. للعملي اللي على يومين حط اليوم التاني.</p></div>' : '') +
+    (can('module') ? '<h2>الموديول والامتحان</h2><div class="card"><div class="grid2"><label class="f">الموديول<input type="text" maxlength="20" data-in="mod" value="' + esc(C().mod) + '"></label><label class="f">أول يوم في الموديول (الأسبوع الأول)<input type="date" data-in="ms" value="' + esc(C().ms || '') + '"></label></div>' + examRows() + '<p class="sm mute">اسم الموديول بيظهر في صفحة الدفعة والملخص. أول يوم في الموديول بيحدد الأسبوع الأول والتاني… في صفحة الدفعة، فغيّره مع كل موديول جديد. العداد فوق الشجرة بيعد لأقرب امتحان، ولما يعدي بيروح للي بعده. للعملي اللي على يومين حط اليوم التاني.</p></div>' : '') +
     (canN('roles') || canN('anames') || canN('tan') ? '<h2>الأسامي</h2><div class="card">' : '') +
     (canN('roles') ? '<p class="sm mute">سمّي الأدوار زي ما الدفعة بتقولها، مثلا "ليدر" بدل "' + esc(C().rep) + '". الكلام في كل الشاشات بيتغير معاها.</p><div class="grid2">' +
       fld('rep', 'اللي بيسجل') + fld('reps', 'الجمع') + fld('adm', 'الإدارة') + fld('ta', 'المسؤول عن العملي') + '</div>' : '') +
@@ -526,11 +537,11 @@ function vAdmin() {
         : (txt ? '<p style="white-space:pre-line">' + esc(txt) + '</p>' : '<p class="mute">اتسجل إن مفيش جديد.</p>') + attHtml(fl) + '<div class="row"><button class="btn ghost" data-act="pubedit" data-s="' + s.id + '">' + (st === 'none' ? 'ضيف تغيير' : 'عدّل أو ضيف') + '</button></div>') + '</article>';
   };
   const pubList = can('pubed') ? S.sessions.filter(s => s.d >= L.addD(T, -L.WIN) && s.d <= T && ['pub', 'none'].includes(stOf(s))).sort(L.byTime).reverse() : [];
-  const inEd = xs => xs.some(s => !!openF && openF.k === 'pubed' && openF.s === s.id);
   const pubBoxes = (xs, card) => {
     const day = xs.filter(s => s.d === T), rest = xs.filter(s => s.d !== T), wks = [...new Set(rest.map(s => wkOf(s.d)))].sort().reverse();
+    const ed = rest.find(s => !!openF && openF.k === 'pubed' && openF.s === s.id); if (ed) wkSel.a = wkOf(ed.d);
     return (day.length ? '<details class="fold" data-k="pubed-day"' + det('pubed-day', true) + '><summary>النشر اليومي: النهارده <span class="chip">' + day.length + '</span></summary>' + day.map(card).join('') + '</details>' : '') +
-      wks.map(w => { const ws = rest.filter(s => wkOf(s.d) === w); return '<details class="fold" data-k="pubed-' + w + '"' + det('pubed-' + w, inEd(ws)) + '><summary>' + wkName(w) + ' <span class="chip">' + ws.length + '</span></summary>' + ws.map(card).join('') + '</details>'; }).join('');
+      weekTabs('a', rest, ws => ws.map(card).join(''));
   };
   const byNew = (x, y) => (y.d + y.tm).localeCompare(x.d + x.tm);
   const lmsOpen = S.lms.filter(l => l.st === 'new' || l.st === 'contact').sort(byNew), lmsDone = S.lms.filter(l => l.st !== 'new' && l.st !== 'contact').sort(byNew).slice(0, 15);
@@ -580,9 +591,8 @@ function vBatch() {
       '<div class="row thxrow"><p class="sm mute">' + (s.ed ? 'اتعدّلت بعد النشر' : s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p>' + thxBtn(s.id) + '</div></article>';
   const byDay = xs => { let last = '', o = ''; xs.forEach(s => { if (s.d !== last) { o += '<h3 class="dayh">' + (s.d === T ? 'النهارده، ' : s.d === L.addD(T, 1) ? 'بكرة، ' : '') + dfull(s.d) + '</h3>'; last = s.d; } o += card(s); }); return o; };
   const daily = items.filter(s => s.d >= T), past = items.filter(s => s.d < T);
-  const wks = [...new Set(past.map(s => wkOf(s.d)))].sort().reverse();
   let list = (daily.length ? '<section class="wkbox day"><h2 class="wkh">النشر اليومي</h2>' + byDay(daily) + '</section>' : '') +
-    wks.map(w => '<section class="wkbox"><h2 class="wkh">' + wkName(w) + '</h2>' + byDay(past.filter(s => wkOf(s.d) === w)) + '</section>').join('');
+    (past.length ? '<h2 class="wkh">الأسابيع اللي فاتت</h2>' + weekTabs('b', past, byDay) : '');
   return '<section class="bhero"><h1>اللي اتغير</h1><p class="mute">موديول ' + esc(C().mod) + '، آخر أسبوعين. مفتوحة للدفعة كلها من غير تسجيل.</p>' +
     '<div class="grid2" style="margin-top:12px"><label class="f">جروبك<select data-in="group"><option value="">اختار</option>' + L.ALLG.map(x => '<option' + (g === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' +
     '<label class="f" style="display:flex;gap:8px;align-items:end;padding-bottom:10px"><input type="checkbox" data-in="only" ' + (only ? 'checked' : '') + ' style="width:22px;height:22px">اللي يخصني بس</label></div></section>' + strip() +
@@ -916,6 +926,7 @@ function wire() {
       }
       case 'exadd': { const xs = L.exams(C()), last = xs[xs.length - 1]; xs.push({ n: 'امتحان', d: last ? L.addD(last.e || last.d, 1) : TMR() }); await run(api.setCfg({ exam: xs }), 'اتضاف، غيّر اسمه ومعاده'); break; }
       case 'exdel': { const xs = L.exams(C()); xs.splice(+b.dataset.i, 1); await run(api.setCfg({ exam: xs }), 'اتشال'); break; }
+      case 'wksel': wkSel[b.dataset.k] = b.dataset.w; break;
       case 'delsub': {
         if (!can('del')) return;
         const x = b.dataset.x; if (delArm !== x) { delArm = x; break; } delArm = null;
@@ -1004,6 +1015,7 @@ function wire() {
       await run(api.setCfg({ exam: L.exams({ exam: xs }) }), 'اتظبطت الامتحانات');
     }
     if (k === 'mod' && val.trim()) await run(api.setCfg({ mod: val.trim() }), 'اتحفظ');
+    if (k === 'ms' && val) await run(api.setCfg({ ms: val }), 'اتحفظ: الأسبوع الأول بيبدأ من ' + dmon(wkOf(val)));
     if (k === 'photo' && pend && e.target.files.length) {
       const fs = [...e.target.files].slice(0, 10); let n = 0;
       for (const f of fs) { try { const bl = await shrink(f); if (!pend) return; pend.files.push({ blob: bl, k: 'photo', name: 'صورة.jpg', u: URL.createObjectURL(bl) }); n++; } catch (x) { toast('مش قادر أقرا صورة من دول'); } }

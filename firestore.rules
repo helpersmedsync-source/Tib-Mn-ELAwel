@@ -39,9 +39,9 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isOwner();
       allow update: if isAdmin()
-        && changed().hasOnly(['app', 'mod', 'exam', 'examSet', 'rep', 'repF', 'reps', 'adm', 'ta', 'tan'])
+        && changed().hasOnly(['app', 'mod', 'ms', 'exam', 'examSet', 'rep', 'repF', 'reps', 'adm', 'ta', 'tan'])
         && (!changed().hasAny(['app']) || can('app'))
-        && (!changed().hasAny(['mod', 'exam', 'examSet']) || can('module'))
+        && (!changed().hasAny(['mod', 'ms', 'exam', 'examSet']) || can('module'))
         && (!changed().hasAny(['rep', 'repF', 'reps', 'adm', 'ta']) || canN('roles'))
         && (!changed().hasAny(['tan']) || canN('tan'));
       allow delete: if false;

@@ -4,8 +4,14 @@ export const TAGS = ['اتلغت', 'اتأجلت', 'اتقدمت', 'المكان
 export const LMST = ['محاضرة أونلاين', 'تسجيل محاضرة', 'Quiz', 'Assignment', 'Announcement', 'Formative', 'ملف مختلف', 'حاجة تانية'];
 export const SUBJ = ['ANA', 'Physiology', 'BIO', 'Pharma', 'Histology', 'Pathology', 'Micro', 'Para', 'مادة تانية'];
 export const ALLG = ['A', 'B', 'C'].flatMap(x => Array.from({ length: 10 }, (_, i) => x + (i + 1)));
-export const DEFCFG = { app: 'طب', rep: 'مندوب', repF: 'مندوبة', reps: 'مناديب', adm: 'أدمنز', ta: 'معيد', tan: {}, mod: 'CVS' };
+export const DEFCFG = { app: 'طب', rep: 'مندوب', repF: 'مندوبة', reps: 'مناديب', adm: 'أدمنز', ta: 'معيد', tan: {}, mod: 'CVS', ms: '2026-12-12' };
 // The module's exams. A practical over two days has an end date (e).
+// Which week of the module a day falls in, counting the week of ms (its first day) as 1. Weeks start on Saturday.
+export const satOf = d => addD(d, -((parse(d).getDay() + 1) % 7));
+export function weekNo(d, ms) { if (!isDayS(ms)) return 0; return Math.floor((parse(satOf(d)) - parse(satOf(ms))) / 864e5 / 7 + 0.5) + 1; }
+const isDayS = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const ORD = ['الأول', 'التاني', 'التالت', 'الرابع', 'الخامس', 'السادس', 'السابع', 'التامن', 'التاسع', 'العاشر'];
+export const weekName = n => n >= 1 && n <= 10 ? 'الأسبوع ' + ORD[n - 1] : n > 10 ? 'الأسبوع ' + n : '';
 export const DEFEXAMS = [{ n: 'EOM', d: '2027-01-12' }, { n: 'FOM', d: '2027-01-18' }, { n: 'العملي', d: '2027-01-20', e: '2027-01-21' }];
 const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 // What the settings hold: a list now; an older single date only if someone actually set it.

@@ -278,6 +278,11 @@ header{padding-top:calc(env(safe-area-inset-top) + 14px)}
 .treecard{contain:layout paint}
 .dayh{font-size:15px;font-weight:700;margin:16px 2px 8px;color:var(--mute)}
 .wkh{margin-top:22px}
+.wktabs{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.wktabs::-webkit-scrollbar{display:none}
+.wktabs button{flex:0 0 auto;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.wktabs button[aria-selected=true]{background:var(--deep);border-color:var(--deep);color:#fff}
+.wktabs button[aria-selected=true] .chip{background:rgba(255,255,255,.18);color:#fff}
 .wkbox{border:1px solid var(--line);border-radius:18px;padding:2px 12px 12px;margin:18px 0;background:color-mix(in srgb,var(--card) 55%,transparent)}
 .wkbox .wkh{margin:12px 2px 4px}
 .wkbox.day{border-color:color-mix(in srgb,var(--acc,#f97316) 45%,var(--line))}
