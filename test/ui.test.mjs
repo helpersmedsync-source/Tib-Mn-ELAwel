@@ -54,20 +54,21 @@ ok2(!!$('.strip') && $('.strip').textContent.includes('امتحان الـ'), 'c
 console.log('Batch page: day order, pets, thank-you vase');
 { const S = ui._S, T = new Date().toISOString().slice(0, 10), wk = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 1) % 7)); return x.toISOString().slice(0, 10); };
   const add = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-  const w0 = wk(T), it = (id, d) => ({ id, kind: 's', ref: id, d, t: '08:30', title: 'Pharma محاضرة', forL: 'جروب A', grp: 'A', ta: null, byAdm: true, txt: 'اتغير المكان', files: [] });
-  S.pubItems = [it('pA', add(w0, 1)), it('pB', w0), it('pC', add(w0, -4))];
+  const it = (id, d) => ({ id, kind: 's', ref: id, d, t: '08:30', title: 'Pharma محاضرة', forL: 'جروب A', grp: 'A', ta: null, byAdm: true, txt: 'اتغير المكان', files: [] });
+  S.pubItems = [it('pO', add(T, -8)), it('pT', T), it('pY', add(T, -1))];
   S.tree = { L: [{ n: 'سارة', t: 1, l: 2, f: 0, p: 'cat' }, { n: 'عمر', t: 2, l: 1, f: 1, p: 'duck' }, { n: 'ليلى', t: 3, l: 0, f: 0 }], P: S.pubItems };
   ui.render(true);
-  const days = [...W.document.querySelectorAll('.dayh')].map(h => h.textContent), cards = [...W.document.querySelectorAll('[data-act=thx]')].map(b => b.dataset.i);
-  ok2(cards.join() === 'pB,pA,pC' && days.length === 3, 'this week first, its days in order Saturday to Thursday, then last week: ' + cards.join());
-  ok2(W.document.querySelectorAll('.wkh').length === 2 && text().includes('الأسبوع ده') && text().includes('الأسبوع اللي فات'), 'each week has its heading');
+  const cards = [...W.document.querySelectorAll('[data-act=thx]')].map(b => b.dataset.i), boxes = W.document.querySelectorAll('.wkbox');
+  ok2(cards.join() === 'pT,pY,pO', "today's box first, then each week newest first: " + cards.join());
+  ok2(boxes.length === 3 && !!$('.wkbox.day [data-i=pT]') && text().includes('النشر اليومي') && !$('.wkbox.day [data-i=pY]'), 'today has its own daily box and each past week its own box');
+  ok2(![...boxes].some(b => b.querySelector('[data-i=pY]') && b.querySelector('[data-i=pO]')), 'two different weeks never share a box');
   ok2(!!$('.tree g.pet[aria-label*="قطة"]') && !!$('.tree g.pet[aria-label*="بطة"]'), "the leaders' pets show on the open batch page");
   ok2(!!$('.tree .vase') && text().includes('مزهرية شكر الدفعة'), 'the empty thank-you vase stands under the tree');
   const n0 = (S.vase && S.vase.n) || 0;
-  click('[data-act=thx][data-i=pB]');
-  await until(() => (S.vase.n || 0) === n0 + 1 && JSON.parse(W.localStorage.getItem('tib-thx') || '[]').includes('pB'), 'a tap on شكرا puts a flower in the vase');
+  click('[data-act=thx][data-i=pY]');
+  await until(() => (S.vase.n || 0) === n0 + 1 && JSON.parse(W.localStorage.getItem('tib-thx') || '[]').includes('pY'), 'a tap on شكرا puts a flower in the vase');
   ui.render(true);
-  ok2(!$('[data-act=thx][data-i=pB]') && text().includes('وصلت وردتك') && $('.tree .vase').querySelectorAll('circle').length > 3 && text().includes('شكر من الدفعة'), 'that item now says the flower arrived and the vase shows it');
+  ok2(!$('[data-act=thx][data-i=pY]') && text().includes('وصلت وردتك') && $('.tree .vase').querySelectorAll('circle').length > 3 && text().includes('شكر من الدفعة'), 'that item now says the flower arrived and the vase shows it');
   const el = W.document.getElementById('app').firstElementChild; ui.render(); ok2(W.document.getElementById('app').firstElementChild === el, 'an update that changes nothing leaves the screen as it is'); }
 
 console.log('Owner edits a posted lecture note');
@@ -95,7 +96,7 @@ console.log('Owner corrects and adds to what went to the batch page');
   await sd(dd(db, 'dec', 'pe1'), { none: false, txt: 'المحاضرة اتنقلت Buss.120', files: [{ id: 'f1', n: 'x.pdf' }], by: api.uid() });
   await sd(dd(db, 'dec', 'pe2'), { none: true, txt: '', by: api.uid() });
   go('#admin'); click('[data-act=atab][data-t=dec]');
-  await until(() => !!$('details[data-k=pubed]') && !!$('[data-act=pubedit][data-s=pe1]') && !!$('[data-act=pubedit][data-s=pe2]'), 'the decisions tab lists what went to the batch page, with an edit button on each');
+  await until(() => text().includes('اللي اتنشر للدفعة: عدّل أو ضيف') && !!$('[data-act=pubedit][data-s=pe1]') && !!$('[data-act=pubedit][data-s=pe2]'), 'the decisions tab lists what went to the batch page, with an edit button on each');
   const tx = () => $('#app textarea[data-in=text]');
   const pick = async (k, file) => { const el = W.document.querySelector('#app [data-in=' + k + ']'); Object.defineProperty(el, 'files', { value: [file], configurable: true }); el.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(150); };
   click('[data-act=pubedit][data-s=pe1]'); await sleep(100);
@@ -118,6 +119,32 @@ console.log('Owner corrects and adds to what went to the batch page');
   await pick('pdf', new File([new Uint8Array(200_000).map((_, i) => i % 17)], 'Patho extra.pdf', { type: 'application/pdf' }));
   click('[data-act=lmssave][data-id=patho1]');
   await until(() => { const l = ui._S.lms.find(x => x.id === 'patho1'); return l && (l.files || []).some(f => f.name === 'Patho extra.pdf'); }, 'a published lecture note can get a PDF added in its edit');
+  ok2(!!$('details[data-k="pubed-day"]') || W.document.querySelectorAll('details[data-k^="pubed-2"]').length >= 1, 'the published list is split into a daily box and week boxes');
+}
+
+console.log('Owner deletes a submission that waits for a decision');
+{ const { doc: dd, setDoc: sd } = await import('firebase/firestore');
+  const L = await import('../src/logic.js'), T = new Date().toISOString().slice(0, 10), Y = L.addD(T, -1), me = ui._S.me;
+  await sd(dd(db, 'sessions', 'pd1'), { d: Y, t: '14:30', e: '16:30', subj: 'Pharma', type: 'lec', room: 'Buss.111', grp: 'A' });
+  await sd(dd(db, 'entries', 'pd1e'), { s: 'pd1', r: me.id, k: 'change', tags: [], t: 'كلام غلط', d: Y, tm: '15:00', files: [], by: api.uid() });
+  await sd(dd(db, 'lms', 'pdl'), { r: me.id, subj: 'Pharma', lt: 'تسجيل محاضرة', t: 'سبام', files: [], link: '', recl: '', d: T, tm: '10:00', st: 'new', by: api.uid() });
+  go('#admin'); click('[data-act=atab][data-t=dec]');
+  const kE = '[data-act=delsub][data-x="e|pd1|' + me.id + '"]', kL = '[data-act=delsub][data-x="l|pdl"]';
+  await until(() => !!$(kE) && !!$(kL), 'what waits for a decision has a delete button');
+  click(kE); await sleep(100);
+  ok2($(kE) && $(kE).textContent.includes('متأكد'), 'the first tap only asks to be sure');
+  click(kE);
+  await until(() => !ui._S.entries.some(e => e.id === 'pd1e'), 'the second tap deletes what was sent for good');
+  click(kL); await sleep(100); click(kL);
+  await until(() => !ui._S.lms.some(l => l.id === 'pdl'), 'a waiting lecture note can be deleted for good too');
+  // A session today for group A, so the leaders' screens below have something to log.
+  await sd(dd(db, 'sessions', 'pr1'), { d: T, t: '08:30', e: '10:30', subj: 'Pharma', type: 'lec', room: 'Buss.111', grp: 'A' });
+  // And earlier this week, one of group A's and one of group B's (on a Saturday the week has no earlier day; then two days on).
+  const wk = L.addD(T, -((L.parse(T).getDay() + 1) % 7)), Dw = wk < T ? L.addD(T, -1) : L.addD(T, 2);
+  await sd(dd(db, 'sessions', 'pr2'), { d: Dw, t: '08:30', e: '10:30', subj: 'ANA', type: 'lec', room: 'Buss.111', grp: 'A' });
+  await sd(dd(db, 'sessions', 'pr3'), { d: Dw, t: '10:30', e: '12:30', subj: 'ANA', type: 'lec', room: 'Buss.111', grp: 'B' });
+  await sd(dd(db, 'sessions', 'pr5'), { d: T, t: '12:30', e: '14:30', subj: 'Micro', type: 'lec', room: 'Buss.111', grp: 'A' });
+  globalThis.__satWeek = !(wk < T);
 }
 
 console.log('Owner edits the week summary');
@@ -187,10 +214,10 @@ await until(() => ui._S.entries.length === before + 1, 'rep taps "no change" and
 ok2(text().includes('باقي حصصك الأسبوع ده'), "rep sees the rest of their own week first");
 ok2(!!$('details[data-k=restwk]') && !$('details[data-k=restwk]').open, "the batch's other sessions sit in a folded list");
 const pastBtn = $('#mywk [data-act=none]');
-if (pastBtn) { const n0 = ui._S.entries.length; pastBtn.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, 'rep logs on their own earlier session'); } else ok2(false, 'own earlier session has buttons');
+if (pastBtn) { const n0 = ui._S.entries.length; pastBtn.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, 'rep logs on their own earlier session'); } else if (globalThis.__satWeek) console.log('       (Saturday: no earlier day this week to log)'); else ok2(false, 'own earlier session has buttons');
 { const d = $('details[data-k=restwk]'); d.open = true; d.dispatchEvent(new W.Event('toggle')); await sleep(50);
   const ob = $('details[data-k=restwk] [data-act=none]'), n0 = ui._S.entries.length;
-  if (ob) { ob.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, "rep logs on another group's session"); await sleep(300); ok2($('details[data-k=restwk]').open, 'the list stays open after the screen updates'); } else ok2(false, 'other sessions have buttons'); }
+  if (ob) { ob.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n0 + 1, "rep logs on another group's session"); await sleep(300); ok2($('details[data-k=restwk]').open, 'the list stays open after the screen updates'); } else if (globalThis.__satWeek) console.log('       (Saturday: no earlier session of another group this week)'); else ok2(false, 'other sessions have buttons'); }
 ok2(!$('[data-act=att]'), 'no attend question when A1 has nothing tomorrow');
 if ($('[data-act=att]')) { click('[data-act=att]'); await sleep(800); }
 // Editing a change the leader wrote: take it back, the form comes back filled, send the new version.
@@ -269,7 +296,7 @@ const { disableNetwork, enableNetwork } = await import('firebase/firestore');
 await disableNetwork(db);
 await until(() => pill().startsWith('مفيش نت'), 'status shows no connection');
 go('#rep'); await sleep(300);
-const offBtn = $('#mywk [data-act=none]') || $('details [data-act=none]');
+const offBtn = $('#mywk [data-act=none]') || $('details [data-act=none]') || $('#app [data-act=none]');
 const n1 = ui._S.entries.length;
 if (offBtn) { offBtn.dispatchEvent(new W.MouseEvent('click', { bubbles: true })); await until(() => ui._S.entries.length === n1 + 1, 'offline note shows at once'); }
 ok2(W.document.getElementById('toast').textContent.includes('أول ما النت يرجع'), 'toast says it will upload later');

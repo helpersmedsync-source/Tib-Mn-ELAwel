@@ -206,6 +206,9 @@ export function makeApi(app, auth, db, opts = {}) {
   const addSession = s => setDoc(R('sessions', newId('sessions', 'n_')), s);
   async function addSessions(list) { const b = writeBatch(db); list.forEach(s => b.set(R('sessions', newId('sessions', 'n_')), s)); await b.commit(); }
   const delSession = sid => deleteDoc(R('sessions', sid));
+  // Owner (or an admin with the switch): remove what someone sent, for good.
+  const delEntries = ids => { const b = writeBatch(db); ids.forEach(id => b.delete(R('entries', id))); return b.commit(); };
+  const delLms = lid => deleteDoc(R('lms', lid));
   // A leader saves only their own pet. The rules allow just this one field, from the list in logic.js.
   const setPet = (rid, pet) => updateDoc(R('reps', rid), { pet });
   const flower = rid => updateDoc(R('reps', rid), { flowers: increment(1) });
@@ -343,7 +346,7 @@ export function makeApi(app, auth, db, opts = {}) {
     auth, db, onAuth: cb => onAuthStateChanged(auth, cb), uid, onSync, syncState, bump, pushReady, enablePush, refreshPush, disablePush,
     watchPublic, watchMe, watchMember, signInKey, out, setupOwner,
     logEntry, reportLms, setAtt, uploadFile, getFileBlob, maxBytes,
-    decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, flower, unflower, setPet, setCfg, thank,
+    decide, undecide, setLms, editLms, sendMsg, seenMsg, announceUpd, addSession, addSessions, delSession, delEntries, delLms, flower, unflower, setPet, setCfg, thank,
     addRep, renameRep, setSex, issueRepCode, removeRep, moveRep,
     addAdmin, issueAdminCode, removeAdmin, setPerm, renameAdmin, reconcile,
   };

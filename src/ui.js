@@ -31,7 +31,7 @@ const meAdm = () => isAdm() ? S.admins.find(a => a.id === S.me.id) : null;
 const meRep = () => S.me && S.me.role === 'rep' ? S.reps.find(r => r.id === S.me.id && !r.off) : null;
 const can = k => { if (isOwner()) return true; const a = meAdm(); return !!(a && a.perms && a.perms[k]); };
 // Settings switches the owner can give each admin. 'names' is the older switch that covered all three kinds of names.
-const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم'], ['schedph', () => 'يضيف الجدول من صورة'], ['pubed', () => 'يعدّل ويضيف على اللي اتنشر للدفعة']];
+const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم'], ['schedph', () => 'يضيف الجدول من صورة'], ['pubed', () => 'يعدّل ويضيف على اللي اتنشر للدفعة'], ['del', () => 'يمسح خالص أي حاجة اتبعتت ومستنية قرار']];
 const canN = k => can(k) || can('names');
 const canSet = () => isOwner() || ['app', 'module', 'upd'].some(can) || ['roles', 'anames', 'tan'].some(canN);
 const ents = id => S.entries.filter(e => e.s === id).sort(L.byTime);
@@ -304,6 +304,11 @@ const dday = x => x.e ? L.parse(x.d).getDate() + ' و' + dmon(x.e) : dmon(x.d);
 // Which lists are open or closed, so a screen update doesn't fold them back.
 const dOpen = {};
 const det = (k, def) => ((k in dOpen ? dOpen[k] : false) || def) ? ' open' : '';
+// Weeks start on Saturday. Used to give each week its own box.
+const wkOf = d => L.addD(d, -((L.parse(d).getDay() + 1) % 7));
+const wkName = w => { const t = wkOf(TODAY()); return w === t ? 'الأسبوع ده' : w === L.addD(t, -7) ? 'الأسبوع اللي فات' : 'أسبوع ' + dmon(w); };
+// Delete a submission for good, after a second tap.
+const delBtn = (x, lab) => can('del') ? '<button class="btn ghost" data-act="delsub" data-x="' + x + '"' + (delArm === x ? ' style="color:var(--bad)"' : '') + '>' + (delArm === x ? 'متأكد؟ امسح خالص' : lab) + '</button>' : '';
 let justIn = false;
 function vRep(asR) {
   const pv = !!asR, r = asR || meRep();
@@ -488,6 +493,7 @@ function vAdmin() {
     const rest = all.filter(x => !did.has(x.id)).map(fn);
     return '<article class="card st ready"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + ' · أكد ' + all.filter(x => did.has(x.id)).length + ' من ' + all.length + '</div></div><span class="chip ' + st + '">' + KIND_LAB[st] + '</span></div>' +
       '<ol class="hist">' + es.map(entryHtml).join('') + '</ol>' + (rest.length ? '<p class="sm mute">لسه مأكدوش: ' + rest.map(esc).join('، ') + '</p>' : '') +
+      (can('del') ? '<div class="row">' + [...did].map(id => delBtn('e|' + s.id + '|' + id, 'امسح اللي بعته ' + fn(rep(id)))).join('') + '</div>' : '') +
       '<div class="row"><button class="btn dk" data-act="okdec" data-s="' + s.id + '">وافق وانشرها</button>' + (st === 'ready' ? '<button class="btn" data-act="holddec" data-s="' + s.id + '">استنى الباقي</button>' : '') + '</div></article>';
   }).join('');
   const from = L.addD(T, -6);
@@ -498,7 +504,7 @@ function vAdmin() {
   const flagHtml = flags.map(s => {
     const es = ents(s.id).filter(e => e.k !== 'confirm');
     return '<article class="card st flag"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip flag">اختلاف</span></div><div class="vs">' +
-      es.map(e => '<div><b>' + esc(fn(rep(e.r))) + '</b> <span class="meta">(' + esc(rep(e.r).g) + ')</span><p>' + esc(L.etext(e) || 'مفيش جديد') + '</p>' + attHtml(e.files) + '<button class="btn dk" style="width:100%" data-act="pick" data-s="' + s.id + '" data-e="' + e.id + '">اعتمد كلام ' + esc(fn(rep(e.r))) + '</button></div>').join('') + '</div>' +
+      es.map(e => '<div><b>' + esc(fn(rep(e.r))) + '</b> <span class="meta">(' + esc(rep(e.r).g) + ')</span><p>' + esc(L.etext(e) || 'مفيش جديد') + '</p>' + attHtml(e.files) + '<button class="btn dk" style="width:100%" data-act="pick" data-s="' + s.id + '" data-e="' + e.id + '">اعتمد كلام ' + esc(fn(rep(e.r))) + '</button>' + delBtn('e|' + s.id + '|' + e.r, 'امسح اللي بعته') + '</div>').join('') + '</div>' +
       (ownFor === s.id ? '<label class="f">اكتب الكلام الصح<textarea id="ownTxt" data-in="ownT" placeholder="بعد ما سألت ' + wT() + ' أو الدكتور">' + esc(ownDraft) + '</textarea></label><div class="row"><button class="btn pri" data-act="ownsave" data-s="' + s.id + '">انشر</button><button class="btn ghost" data-act="owncancel">إلغاء</button></div>'
         : '<div class="row"><button class="btn" data-act="own" data-s="' + s.id + '">أكتب الصح بنفسي</button><button class="btn" data-act="nochange" data-s="' + s.id + '">مفيش تغيير</button></div>') + '</article>';
   }).join('');
@@ -509,7 +515,7 @@ function vAdmin() {
       (lmsEdit === l.id
         ? '<label class="f">الكلام<textarea id="leT" data-in="leT">' + esc(lmsDraft.t) + '</textarea></label><label class="f">لينك المحاضرة<input type="url" dir="ltr" id="leL" data-in="leL" value="' + esc(lmsDraft.link) + '"></label><label class="f">لينك التسجيل<input type="url" dir="ltr" id="leR" data-in="leR" value="' + esc(lmsDraft.recl) + '"></label>' + (pend ? fileRow() : '') + '<div class="row"><button class="btn pri" data-act="lmssave" data-id="' + l.id + '">' + (busy ? 'بيرفع…' : 'احفظ') + '</button><button class="btn ghost" data-act="lmscancel">إلغاء</button></div>'
         : '<p>' + esc(l.t) + '</p>' + linksHtml(l) + attHtml(l.files) + (l.st !== 'pub' || can('pubed') ? '<div class="row"><button class="btn ghost" data-act="lmsedit" data-id="' + l.id + '">عدّل</button></div>' : '')) +
-      (lmsEdit === l.id ? '' : l.st === 'new' || l.st === 'contact' ? '<div class="row"><button class="btn dk" data-act="lms" data-id="' + l.id + '" data-v="pub">انشرها للدفعة</button>' + (l.st === 'new' ? '<button class="btn" data-act="lms" data-id="' + l.id + '" data-v="contact">هنكلم الدكتور</button>' : '') + '<button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">مش محتاجة حاجة</button></div>' : l.st === 'pub' ? '<div class="row"><button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">شيلها من صفحة الدفعة</button></div>' : '') + '</article>';
+      (lmsEdit === l.id ? '' : l.st === 'new' || l.st === 'contact' ? '<div class="row"><button class="btn dk" data-act="lms" data-id="' + l.id + '" data-v="pub">انشرها للدفعة</button>' + (l.st === 'new' ? '<button class="btn" data-act="lms" data-id="' + l.id + '" data-v="contact">هنكلم الدكتور</button>' : '') + '<button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">مش محتاجة حاجة</button>' + delBtn('l|' + l.id, 'امسح') + '</div>' : l.st === 'pub' ? '<div class="row"><button class="btn ghost" data-act="lms" data-id="' + l.id + '" data-v="seen">شيلها من صفحة الدفعة</button></div>' : '') + '</article>';
   };
   // What already went to the batch page, for whoever may correct or add to it.
   const pubCard = s => {
@@ -520,6 +526,12 @@ function vAdmin() {
         : (txt ? '<p style="white-space:pre-line">' + esc(txt) + '</p>' : '<p class="mute">اتسجل إن مفيش جديد.</p>') + attHtml(fl) + '<div class="row"><button class="btn ghost" data-act="pubedit" data-s="' + s.id + '">' + (st === 'none' ? 'ضيف تغيير' : 'عدّل أو ضيف') + '</button></div>') + '</article>';
   };
   const pubList = can('pubed') ? S.sessions.filter(s => s.d >= L.addD(T, -L.WIN) && s.d <= T && ['pub', 'none'].includes(stOf(s))).sort(L.byTime).reverse() : [];
+  const inEd = xs => xs.some(s => !!openF && openF.k === 'pubed' && openF.s === s.id);
+  const pubBoxes = (xs, card) => {
+    const day = xs.filter(s => s.d === T), rest = xs.filter(s => s.d !== T), wks = [...new Set(rest.map(s => wkOf(s.d)))].sort().reverse();
+    return (day.length ? '<details class="fold" data-k="pubed-day"' + det('pubed-day', true) + '><summary>النشر اليومي: النهارده <span class="chip">' + day.length + '</span></summary>' + day.map(card).join('') + '</details>' : '') +
+      wks.map(w => { const ws = rest.filter(s => wkOf(s.d) === w); return '<details class="fold" data-k="pubed-' + w + '"' + det('pubed-' + w, inEd(ws)) + '><summary>' + wkName(w) + ' <span class="chip">' + ws.length + '</span></summary>' + ws.map(card).join('') + '</details>'; }).join('');
+  };
   const byNew = (x, y) => (y.d + y.tm).localeCompare(x.d + x.tm);
   const lmsOpen = S.lms.filter(l => l.st === 'new' || l.st === 'contact').sort(byNew), lmsDone = S.lms.filter(l => l.st !== 'new' && l.st !== 'contact').sort(byNew).slice(0, 15);
   const upcoming = S.sessions.filter(s => s.d >= T).sort(L.byTime);
@@ -544,9 +556,9 @@ function vAdmin() {
     (upcoming.length ? '<ul class="list">' + upcoming.map(s => '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + rel(s.d) + ' · ' + ft(s.t) + ' · ' + L.forL(s) + ' · ' + esc(s.room) + '</span></span><button class="btn ghost" data-act="delS" data-s="' + s.id + '"' + (delArm === s.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === s.id ? 'متأكد؟' : 'شيل') + '</button></li>').join('') + '</ul>' : '<p class="mute">مفيش حصص جاية في الجدول.</p>'));
   else if (at === 'sum') body = ('<h2>ملخص الأسبوع لجروب الدفعة</h2><div class="card"><textarea id="sum" data-in="sum" style="min-height:240px">' + esc(sumEdit !== null ? sumEdit : summary(thanks)) + '</textarea>' + (sumEdit !== null ? '<p class="sm mute">انت معدّل في الملخص، وتعديلك بيفضل زي ما هو لحد ما ترجّعه. <button class="btn ghost" data-act="sumreset">رجّع الملخص التلقائي</button></p>' : '<p class="sm mute">تقدر تعدّل في الكلام قبل ما تنسخه.</p>') + '<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ للواتساب</button></div></div>') + ('<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg(liveLeaves(), 'admin', null, S.vase.n) + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
   else body = '<p class="sm mute">هنا بس اللي مستنيك، وأول ما تخلّصه يختفي.</p>' +
-    (flagHtml || readyHtml || lmsOpen.length || waits.length ? flagHtml + readyHtml + lmsOpen.map(lmsCard).join('') + ((waits.length ? '<h2>مستني تأكيد زميل</h2><p class="sm mute">تقدر تعتمد كلام ليدر واحد على طول من غير ما تستنى التأكيد.</p>' + waits.map(s => { const es = ents(s.id), ch = es.filter(e => e.k === 'change' || e.k === 'add'), e = ch[ch.length - 1] || es[es.length - 1], nm = esc(fn(rep(e.r))); return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip wait">ليدر واحد بس</span></div><p><b>' + nm + ':</b> ' + esc(ch.length ? ch.map(L.etext).join('. ') : 'مفيش جديد') + '</p>' + attHtml(ch.flatMap(x => x.files || [])) + '<div class="row"><button class="btn dk" data-act="okone" data-s="' + s.id + '" data-n="' + (ch.length ? '' : '1') + '">' + (ch.length ? 'اعتمد كلام ' + nm + ' وانشره' : 'اعتمد إن مفيش جديد') + '</button></div><p class="sm mute">أو استنى لحد ما حد من زمايله يأكد.</p></article>'; }).join('') : '')) : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
+    (flagHtml || readyHtml || lmsOpen.length || waits.length ? flagHtml + readyHtml + lmsOpen.map(lmsCard).join('') + ((waits.length ? '<h2>مستني تأكيد زميل</h2><p class="sm mute">تقدر تعتمد كلام ليدر واحد على طول من غير ما تستنى التأكيد.</p>' + waits.map(s => { const es = ents(s.id), ch = es.filter(e => e.k === 'change' || e.k === 'add'), e = ch[ch.length - 1] || es[es.length - 1], nm = esc(fn(rep(e.r))); return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip wait">ليدر واحد بس</span></div><p><b>' + nm + ':</b> ' + esc(ch.length ? ch.map(L.etext).join('. ') : 'مفيش جديد') + '</p>' + attHtml(ch.flatMap(x => x.files || [])) + '<div class="row"><button class="btn dk" data-act="okone" data-s="' + s.id + '" data-n="' + (ch.length ? '' : '1') + '">' + (ch.length ? 'اعتمد كلام ' + nm + ' وانشره' : 'اعتمد إن مفيش جديد') + '</button>' + delBtn('e|' + s.id + '|' + e.r, 'امسح اللي بعته') + '</div><p class="sm mute">أو استنى لحد ما حد من زمايله يأكد.</p></article>'; }).join('') : '')) : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
     (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '') +
-    (pubList.length ? '<details class="fold" data-k="pubed"' + det('pubed', pubList.some(s => !!openF && openF.k === 'pubed' && openF.s === s.id)) + '><summary>اللي اتنشر للدفعة: عدّل أو ضيف <span class="chip">' + pubList.length + '</span></summary>' + pubList.map(pubCard).join('') + '</details>' : '');
+    (pubList.length ? '<h2>اللي اتنشر للدفعة: عدّل أو ضيف</h2>' + pubBoxes(pubList, pubCard) : '');
   return seg('admin') + strip() + body;
 }
 
@@ -562,19 +574,15 @@ function vBatch() {
   let items = S.pubItems.filter(p => p.kind === 's').sort(L.byTime);
   if (only && g) items = items.filter(s => L.hits(s, g));
   const lp = S.pubItems.filter(p => p.kind === 'l').sort(L.byTime).reverse();
-  // Newest week first; inside a week the days go Saturday to Thursday.
-  const wkOf = d => L.addD(d, -((L.parse(d).getDay() + 1) % 7)), thisWk = wkOf(TODAY());
-  const wks = [...new Set(items.map(s => wkOf(s.d)))].sort().reverse();
-  const ordered = wks.flatMap(w => items.filter(s => wkOf(s.d) === w));
-  let last = '', lastW = '', list = '';
-  ordered.forEach(s => {
-    const w = wkOf(s.d);
-    if (w !== lastW && wks.length > 1) { list += '<h2 class="wkh">' + (w === thisWk ? 'الأسبوع ده' : w === L.addD(thisWk, -7) ? 'الأسبوع اللي فات' : 'أسبوع ' + dmon(w)) + '</h2>'; lastW = w; }
-    if (s.d !== last) { list += '<h3 class="dayh">' + dfull(s.d) + '</h3>'; last = s.d; }
-    list += '<article class="card item' + (L.hits(s, g) ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(s.title) + '</h3><div class="meta">' + ft(s.t) + ' · ' + esc(s.forL) + '</div></div>' + (L.hits(s, g) ? '<span class="chip missing">يخصك</span>' : '') + '</div>' +
+  // Today and what's coming in its own box; then each past week in a box of its own, newest first, days Saturday to Thursday.
+  const T = TODAY(), card = s => '<article class="card item' + (L.hits(s, g) ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(s.title) + '</h3><div class="meta">' + ft(s.t) + ' · ' + esc(s.forL) + '</div></div>' + (L.hits(s, g) ? '<span class="chip missing">يخصك</span>' : '') + '</div>' +
       (s.byAdm ? '<p style="white-space:pre-line">' + esc(s.txt) + '</p>' + attHtml(s.files) : (s.items || []).map(e => '<p>' + (e.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + esc(e.t) + '</p>' + attHtml(e.files)).join('')) +
       '<div class="row thxrow"><p class="sm mute">' + (s.ed ? 'اتعدّلت بعد النشر' : s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p>' + thxBtn(s.id) + '</div></article>';
-  });
+  const byDay = xs => { let last = '', o = ''; xs.forEach(s => { if (s.d !== last) { o += '<h3 class="dayh">' + (s.d === T ? 'النهارده، ' : s.d === L.addD(T, 1) ? 'بكرة، ' : '') + dfull(s.d) + '</h3>'; last = s.d; } o += card(s); }); return o; };
+  const daily = items.filter(s => s.d >= T), past = items.filter(s => s.d < T);
+  const wks = [...new Set(past.map(s => wkOf(s.d)))].sort().reverse();
+  let list = (daily.length ? '<section class="wkbox day"><h2 class="wkh">النشر اليومي</h2>' + byDay(daily) + '</section>' : '') +
+    wks.map(w => '<section class="wkbox"><h2 class="wkh">' + wkName(w) + '</h2>' + byDay(past.filter(s => wkOf(s.d) === w)) + '</section>').join('');
   return '<section class="bhero"><h1>اللي اتغير</h1><p class="mute">موديول ' + esc(C().mod) + '، آخر أسبوعين. مفتوحة للدفعة كلها من غير تسجيل.</p>' +
     '<div class="grid2" style="margin-top:12px"><label class="f">جروبك<select data-in="group"><option value="">اختار</option>' + L.ALLG.map(x => '<option' + (g === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' +
     '<label class="f" style="display:flex;gap:8px;align-items:end;padding-bottom:10px"><input type="checkbox" data-in="only" ' + (only ? 'checked' : '') + ' style="width:22px;height:22px">اللي يخصني بس</label></div></section>' + strip() +
@@ -730,7 +738,7 @@ function wire() {
     if (['none', 'confirm', 'okdec', 'pick'].includes(a) || (a === 'lms' && ['pub', 'seen'].includes(b.dataset.v))) celebrate(b.closest('.card'));
     else holdUntil = 0; // another tap shows its result right away
     setTimeout(() => api.bump(), 0);
-    if (!['rdel', 'adel', 'delS'].includes(a)) delArm = null;
+    if (!['rdel', 'adel', 'delS', 'delsub'].includes(a)) delArm = null;
     const r = leadOn() ? (a => a && { id: a.id, name: a.name, g: '', f: 0, flowers: 0 })(meAdm()) : meRep();
     const log = (k, extra) => {
       const g0 = L.growth(r, S.entries, S.lms);
@@ -908,6 +916,14 @@ function wire() {
       }
       case 'exadd': { const xs = L.exams(C()), last = xs[xs.length - 1]; xs.push({ n: 'امتحان', d: last ? L.addD(last.e || last.d, 1) : TMR() }); await run(api.setCfg({ exam: xs }), 'اتضاف، غيّر اسمه ومعاده'); break; }
       case 'exdel': { const xs = L.exams(C()); xs.splice(+b.dataset.i, 1); await run(api.setCfg({ exam: xs }), 'اتشال'); break; }
+      case 'delsub': {
+        if (!can('del')) return;
+        const x = b.dataset.x; if (delArm !== x) { delArm = x; break; } delArm = null;
+        const [t, a1, a2] = x.split('|');
+        if (t === 'l') { await run(api.delLms(a1), 'اتمسحت خالص'); break; }
+        const ids = S.entries.filter(e => e.s === a1 && e.r === a2).map(e => e.id);
+        if (ids.length) await run(api.delEntries(ids), 'اتمسح اللي بعته ' + fn(rep(a2)) + ' خالص'); break;
+      }
       case 'delS': if (delArm !== sid) { delArm = sid; break; } delArm = null; await run(api.delSession(sid), 'الحصة اتشالت من الجدول'); break;
       // reps
       case 'unflw': { const x = rep(b.dataset.r); if (!x || !(x.flowers > 0)) return; await run(api.unflower(x.id), 'اتشالت وردة من ' + fn(x)); break; }

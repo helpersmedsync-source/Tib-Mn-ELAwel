@@ -278,6 +278,10 @@ header{padding-top:calc(env(safe-area-inset-top) + 14px)}
 .treecard{contain:layout paint}
 .dayh{font-size:15px;font-weight:700;margin:16px 2px 8px;color:var(--mute)}
 .wkh{margin-top:22px}
+.wkbox{border:1px solid var(--line);border-radius:18px;padding:2px 12px 12px;margin:18px 0;background:color-mix(in srgb,var(--card) 55%,transparent)}
+.wkbox .wkh{margin:12px 2px 4px}
+.wkbox.day{border-color:color-mix(in srgb,var(--acc,#f97316) 45%,var(--line))}
+.wkbox .card:last-child{margin-bottom:0}
 .tree .vb{fill:light-dark(#3f7fd8,#5b94e6)}.tree .vr{fill:light-dark(#2c5fa8,#3a6fbd)}.tree .vband{stroke:#ffd23f;stroke-width:1.6;opacity:.85}
 .tree .vp{fill:#a0703f}.tree .vg{fill:none;stroke:#c99a63;stroke-width:1;opacity:.7}.tree .vl{fill:#7a5232}
 .tree .vt{font-size:10.5px;fill:var(--ink);paint-order:stroke;stroke:light-dark(#b0db8f,#28502f);stroke-width:3px;stroke-linejoin:round}
