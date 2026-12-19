@@ -55,19 +55,20 @@ console.log('Batch page: day order, pets, thank-you vase');
 { const S = ui._S, T = new Date().toISOString().slice(0, 10), wk = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 1) % 7)); return x.toISOString().slice(0, 10); };
   const add = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const it = (id, d) => ({ id, kind: 's', ref: id, d, t: '08:30', title: 'Pharma محاضرة', forL: 'جروب A', grp: 'A', ta: null, byAdm: true, txt: 'اتغير المكان', files: [] });
-  S.pubItems = [it('pO', add(T, -8)), it('pT', T), it('pY', add(T, -1))];
-  S.tree = { L: [{ n: 'سارة', t: 1, l: 2, f: 0, p: 'cat' }, { n: 'عمر', t: 2, l: 1, f: 1, p: 'duck' }, { n: 'ليلى', t: 3, l: 0, f: 0 }], P: S.pubItems };
+  // A live update of the page can land mid-test, so the sample items are put back before each look.
+  const put = () => { S.pubItems = [it('pO', add(T, -8)), it('pT', T), it('pY', add(T, -1))]; S.tree = { L: [{ n: 'سارة', t: 1, l: 2, f: 0, p: 'cat' }, { n: 'عمر', t: 2, l: 1, f: 1, p: 'duck' }, { n: 'ليلى', t: 3, l: 0, f: 0 }], P: S.pubItems }; };
+  put();
   ui.render(true);
   const ids = () => [...W.document.querySelectorAll('[data-act=thx]')].map(b => b.dataset.i);
   const tabs = W.document.querySelectorAll('.wktabs [data-act=wksel]');
   ok2(ids().join() === 'pT', "today's box first, and the past weeks stay closed: " + ids().join());
   ok2(!!$('.wkbox.day [data-i=pT]') && text().includes('النشر اليومي') && tabs.length === 2 && text().includes('الأسابيع اللي فاتت'), 'past weeks sit as week buttons on top, one week shown at a time');
   ok2([...tabs].map(b => b.dataset.w).join() === [...tabs].map(b => b.dataset.w).sort().join() && ![...tabs].some(b => b.getAttribute('aria-selected') === 'true'), 'the week buttons go oldest first, none open');
-  click('.wktabs [data-act=wksel]'); await sleep(100);
+  put(); click('.wktabs [data-act=wksel]'); await sleep(400);
   ok2(ids().join() === 'pT,pO', 'tapping the older week opens that week alone: ' + ids().join());
-  click('.wktabs [data-act=wksel]'); await sleep(100);
+  click('.wktabs [data-act=wksel]'); await sleep(400);
   ok2(ids().join() === 'pT', 'tapping it again closes it');
-  click('.wktabs [data-act=wksel]:last-child'); await sleep(100);
+  click('.wktabs [data-act=wksel]:last-child'); await sleep(400);
   { const L0 = await import('../src/logic.js');
     ok2(L0.weekNo('2026-12-19', '2026-12-12') === 2 && L0.weekNo('2026-12-24', '2026-12-12') === 2 && L0.weekNo('2026-12-18', '2026-12-12') === 1 && L0.weekNo('2026-12-26', '2026-12-12') === 3 && L0.weekNo('2026-12-11', '2026-12-12') === 0, 'weeks are numbered from the module start, Saturday to Friday');
     ok2(L0.weekName(1) === 'الأسبوع الأول' && L0.weekName(2) === 'الأسبوع التاني' && L0.weekName(0) === '', 'weeks are named الأول، التاني…'); }
@@ -76,15 +77,25 @@ console.log('Batch page: day order, pets, thank-you vase');
   const n0 = (S.vase && S.vase.n) || 0;
   click('[data-act=thx][data-i=pY]');
   await until(() => (S.vase.n || 0) === n0 + 1 && JSON.parse(W.localStorage.getItem('tib-thx') || '[]').includes('pY'), 'a tap on شكرا puts a flower in the vase');
-  ui.render(true);
+  put(); ui.render(true);
   ok2(!$('[data-act=thx][data-i=pY]') && text().includes('وصلت وردتك') && $('.tree .vase').querySelectorAll('circle').length > 3 && text().includes('شكر من الدفعة'), 'that item now says the flower arrived and the vase shows it');
-  const el = W.document.getElementById('app').firstElementChild; ui.render(); ok2(W.document.getElementById('app').firstElementChild === el, 'an update that changes nothing leaves the screen as it is'); }
+  const el = W.document.getElementById('app').firstElementChild; ui.render(); ok2(W.document.getElementById('app').firstElementChild === el, 'an update that changes nothing leaves the screen as it is');
+  const bqIn = () => $('input[data-in=bq]');
+  put(); ui.render(true);
+  bqIn().value = 'pharma'; bqIn().dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(50);
+  ok2(W.document.querySelectorAll('#blist .card.item').length === 3 && ids().join() === 'pT,pO' && text().includes('3 نتيجة'), 'search finds the subject in every week, newest first, even in closed weeks: ' + ids().join());
+  ok2(W.document.activeElement !== null && !!bqIn(), 'the search box stays while typing');
+  bqIn().value = 'كلمةمشموجودة'; bqIn().dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(50);
+  ok2(ids().length === 0 && text().includes('مفيش حاجة فيها'), 'a search with no match says so');
+  put(); bqIn().value = ''; bqIn().dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(50);
+  ok2(ids().join() === 'pT', 'clearing the search brings the boxes back'); }
 
 console.log('Owner edits a posted lecture note');
 { const { doc: dd, setDoc: sd, collection: cc } = await import('firebase/firestore');
   const me = ui._S.me;
   await sd(dd(db, 'lms', 'patho1'), { r: me.id, subj: 'Pathology', lt: 'تسجيل محاضرة', t: 'سطر 1\nسطر 2\nسطر 3\nسطر 4\nسطر 5\nسطر 6\nسطر 7\nسطر 8', files: [], link: '', recl: '', d: '2026-12-16', tm: '15:44', st: 'pub', by: api.uid() });
-  go('#admin'); await until(() => !!$('[data-act=lmsedit][data-id=patho1]'), 'the note has an edit button');
+  go('#admin'); click('[data-act=atab][data-t=pub]');
+  await until(() => !!$('[data-act=lmsedit][data-id=patho1]'), 'the handled note sits on the published tab with an edit button');
   ok2(text().includes('من Med'), 'shows it came from the owner, not a removed leader');
   click('[data-act=lmsedit][data-id=patho1]'); await sleep(100);
   const ta = () => $('#leT');
@@ -104,10 +115,10 @@ console.log('Owner corrects and adds to what went to the batch page');
   await sd(dd(db, 'sessions', 'pe2'), { d: Y, t: '12:30', e: '14:30', subj: 'ANA', type: 'lec', room: 'Buss.111', grp: 'A' });
   await sd(dd(db, 'dec', 'pe1'), { none: false, txt: 'المحاضرة اتنقلت Buss.120', files: [{ id: 'f1', n: 'x.pdf' }], by: api.uid() });
   await sd(dd(db, 'dec', 'pe2'), { none: true, txt: '', by: api.uid() });
-  go('#admin'); click('[data-act=atab][data-t=dec]');
+  go('#admin'); click('[data-act=atab][data-t=pub]');
   await until(() => !!$('.wktabs [data-k=a]') && !$('[data-act=pubedit][data-s=pe1]'), 'the published weeks stay closed until tapped');
   click('.wktabs [data-k=a]:last-child'); await sleep(100);
-  await until(() => text().includes('اللي اتنشر للدفعة: عدّل أو ضيف') && !!$('[data-act=pubedit][data-s=pe1]') && !!$('[data-act=pubedit][data-s=pe2]'), 'the decisions tab lists what went to the batch page, with an edit button on each');
+  await until(() => text().includes('كل اللي اتنشر للدفعة') && !!$('[data-act=pubedit][data-s=pe1]') && !!$('[data-act=pubedit][data-s=pe2]'), 'the published tab lists what went to the batch page, with an edit button on each');
   const tx = () => $('#app textarea[data-in=text]');
   const pick = async (k, file) => { const el = W.document.querySelector('#app [data-in=' + k + ']'); Object.defineProperty(el, 'files', { value: [file], configurable: true }); el.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(150); };
   click('[data-act=pubedit][data-s=pe1]'); await sleep(100);
@@ -148,6 +159,19 @@ console.log('Owner deletes a submission that waits for a decision');
   await until(() => !ui._S.entries.some(e => e.id === 'pd1e'), 'the second tap deletes what was sent for good');
   click(kL); await sleep(100); click(kL);
   await until(() => !ui._S.lms.some(l => l.id === 'pdl'), 'a waiting lecture note can be deleted for good too');
+  // The pinned note: set it on the published tab, see it on top of the batch page, take it off.
+  click('[data-act=atab][data-t=pub]'); await until(() => !!$('#pinTxt'), 'the published tab has a box for a pinned note');
+  $('#pinTxt').value = 'امتحان الـ EOM في قاعة 120'; $('#pinTxt').dispatchEvent(new W.Event('input', { bubbles: true }));
+  click('[data-act=pinsave]');
+  await until(() => ui._S.cfg && ui._S.cfg.pin && ui._S.cfg.pin.t === 'امتحان الـ EOM في قاعة 120', 'the pinned note is saved');
+  go('#batch'); await until(() => !!$('.card.pin') && $('.card.pin').textContent.includes('قاعة 120'), 'it shows on top of the batch page');
+  go('#admin'); click('[data-act=atab][data-t=pub]'); await until(() => !!$('[data-act=pinoff]'), 'there is a button to take it off');
+  click('[data-act=pinoff]'); await until(() => ui._S.cfg && !ui._S.cfg.pin, 'taking it off clears it');
+  go('#admin'); click('[data-act=atab][data-t=dec]');
+  // The same Physiology lab today for B1-B2 (already written about) and for A1 (not yet).
+  await sd(dd(db, 'sessions', 'sb1'), { d: T, t: '10:30', e: '12:30', subj: 'Physiology', type: 'lab', room: 'Lab.320', gs: ['B1', 'B2'] });
+  await sd(dd(db, 'sessions', 'sa1'), { d: T, t: '12:30', e: '14:30', subj: 'Physiology', type: 'lab', room: 'Lab.320', gs: ['A1'] });
+  await sd(dd(db, 'entries', 'sb1e'), { s: 'sb1', r: me.id, k: 'change', tags: ['مكان'], t: 'المعمل اتنقل 335', d: T, tm: '11:00', files: [], by: api.uid() });
   // A session today for group A, so the leaders' screens below have something to log.
   await sd(dd(db, 'sessions', 'pr1'), { d: T, t: '08:30', e: '10:30', subj: 'Pharma', type: 'lec', room: 'Buss.111', grp: 'A' });
   // And earlier this week, one of group A's and one of group B's (on a Saturday the week has no earlier day; then two days on).
@@ -162,7 +186,7 @@ console.log('Owner edits the week summary');
 { ok2(!!$('[data-act=atab][data-t=dec]') && !$('#sum'), 'the admin board opens on the decisions tab, without the summary');
   click('[data-act=atab][data-t=sum]');
   await until(() => !!$('#sum'), 'the week summary is on the summary tab');
-  ok2(W.document.querySelectorAll('.tree .nm').length > 0 && W.document.querySelectorAll('.tree .tw').length > 0, 'the admin tree shows a twig and a name for each leader');
+  ok2(!$('.tree'), 'the summary tab holds the summary alone, without the tree');
   const sm = () => $('#sum');
   ok2(!sm().readOnly, 'the summary can be edited');
   sm().value = 'ملخص معدّل بإيدي\nسطر تاني'; sm().dispatchEvent(new W.Event('input', { bubbles: true }));
@@ -186,7 +210,10 @@ console.log('Owner edits the week summary');
   ok2(sm().value.startsWith('تغييرات النهارده'), 'with no clipboard, the copy button opens that page to copy from');
 }
 
-click('[data-act=atab][data-t=today]'); await sleep(100); ok2(!!$('.kpis') && !$('#sum'), 'the today tab shows the counts and today\'s sessions');
+click('[data-act=atab][data-t=dec]'); await sleep(100); ok2(!!$('.kpis') && !!$('details[data-k=todaycov]') && !$('#sum') && !$('[data-act=atab][data-t=today]'), "today's counts sit on top of the decisions, with today's sessions folded under them");
+go('#team'); await sleep(300); ok2(W.document.querySelectorAll('.tree .nm').length > 0 && W.document.querySelectorAll('.tree .tw').length > 0 && text().includes('عدد مرات التسجيل'), 'the team page shows the tree, a twig and name for each leader, and how often each logged');
+go('#settings'); await sleep(300); ok2(W.document.querySelectorAll('.perm details').length === 0 || W.document.querySelectorAll('.perm details').length % 3 === 0, 'each admin\'s switches come in three groups');
+go('#admin');
 click('[data-act=atab][data-t=sched]'); await sleep(100); ok2(!$('#aS'), 'the add-session form waits behind its button');
 click('[data-act=addopen]'); await sleep(100); ok2(!!$('#aS') && !!$('[data-act=addS]'), 'the button opens the add-session form');
 console.log("Owner opens the leaders' screen");
@@ -216,6 +243,10 @@ await until(() => !!$('#codeIn'), 'code box');
 $('#codeIn').value = code; click('[data-act=code]');
 await until(() => api.uid() && ui._S.me && ui._S.me.role === 'rep' && ui._S.loaded.sessions, 'rep signed in', 10000);
 await sleep(500); show('rep');
+{ const sb = '[data-act=sibsame][data-s=sa1][data-x=sb1]';
+  await until(() => !!$(sb) && text().includes('نفس الحصة لجروبات تانية') && text().includes('المعمل اتنقل 335'), "a leader sees what was said about the same lab for other groups today");
+  click(sb);
+  await until(() => ui._S.entries.some(e => e.s === 'sa1' && e.r === ui._S.me.id && e.k === 'change' && e.t === 'المعمل اتنقل 335' && e.sib === 'sb1'), 'one tap logs the same change for their own lab'); }
 const acts = [...W.document.querySelectorAll('#app [data-act]')].map(b => b.dataset.act);
 console.log('       rep buttons: ' + [...new Set(acts)].join(' '));
 ok2(!!$('details[data-k=mytree] summary') && $('details[data-k=mytree] summary').textContent.includes('أهلا'), "the leader's tree folds into one line");

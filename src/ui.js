@@ -31,7 +31,8 @@ const meAdm = () => isAdm() ? S.admins.find(a => a.id === S.me.id) : null;
 const meRep = () => S.me && S.me.role === 'rep' ? S.reps.find(r => r.id === S.me.id && !r.off) : null;
 const can = k => { if (isOwner()) return true; const a = meAdm(); return !!(a && a.perms && a.perms[k]); };
 // Settings switches the owner can give each admin. 'names' is the older switch that covered all three kinds of names.
-const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم'], ['schedph', () => 'يضيف الجدول من صورة'], ['pubed', () => 'يعدّل ويضيف على اللي اتنشر للدفعة'], ['del', () => 'يمسح خالص أي حاجة اتبعتت ومستنية قرار']];
+const PERMS = [['reps', () => 'تعديل وتوزيع ' + wRs()], ['app', () => 'اسم التطبيق'], ['module', () => 'الموديول ومعاد الامتحان'], ['roles', () => 'أسامي الأدوار (' + C().rep + '، ' + C().adm + '…)'], ['anames', () => 'أسامي ' + wA()], ['tan', () => 'أسامي ' + C().ta], ['upd', () => 'تنبيه للكل إن فيه تحديث'], ['lead', () => 'يفتح شاشة ' + wRs() + ' ويسجل ويأكد زيهم'], ['schedph', () => 'يضيف الجدول من صورة'], ['pubed', () => 'يعدّل ويضيف على اللي اتنشر للدفعة'], ['del', () => 'يمسح خالص أي حاجة اتبعتت ومستنية قرار'], ['pin', () => 'يثبت إعلان فوق صفحة الدفعة']];
+const PGROUPS = [['الناس', ['reps', 'lead', 'anames', 'tan', 'roles']], ['اللي بيتنشر للدفعة', ['pubed', 'del', 'pin', 'upd', 'schedph']], ['التطبيق', ['app', 'module']]];
 const canN = k => can(k) || can('names');
 const canSet = () => isOwner() || ['app', 'module', 'upd'].some(can) || ['roles', 'anames', 'tan'].some(canN);
 const ents = id => S.entries.filter(e => e.s === id).sort(L.byTime);
@@ -238,6 +239,23 @@ function inbox(r) {
 }
 // Extra buttons fold under "المزيد", so each card shows at most two main buttons.
 const moreBox = (k, inner) => inner ? '<details class="more" data-k="more_' + k + '"' + det('more_' + k) + '><summary>المزيد</summary>' + inner + '</details>' : '';
+// The same lecture or section given to other groups the same day: what their leaders already said about it.
+const sibsOf = s => S.sessions.filter(x => x.id !== s.id && x.d === s.d && x.subj === s.subj && x.type === s.type).sort(L.byTime);
+function sibSay(x) {
+  const d = L.hard(S.dec[x.id]);
+  if (d) return d.none ? { none: true, by: wA() } : { tags: [], t: d.txt || '', files: d.files || [], by: wA() };
+  const es = ents(x.id), ch = es.filter(e => e.k === 'change' || e.k === 'add');
+  if (ch.length) return { tags: [...new Set(ch.flatMap(e => e.tags || []))], t: ch.map(e => e.t).filter(Boolean).join('. '), files: ch.flatMap(e => e.files || []), by: [...new Set(ch.map(e => fn(rep(e.r))))].join(' و') };
+  if (es.some(e => e.k === 'none')) return { none: true, by: [...new Set(es.filter(e => e.k === 'none').map(e => fn(rep(e.r))))].join(' و') };
+  return null;
+}
+function sibBox(s) {
+  const said = sibsOf(s).map(x => ({ x, v: sibSay(x) })).filter(o => o.v);
+  if (!said.length) return '';
+  return '<div class="sib"><p class="sm"><b>نفس الحصة لجروبات تانية النهارده</b></p>' + said.map(({ x, v }) =>
+    '<div class="sibi"><div class="meta">' + esc(L.forL(x)) + ' · ' + ft(x.t) + ' · كتب ' + esc(v.by) + '</div><p>' + (v.none ? '<span class="mute">مفيش جديد</span>' : (v.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + esc(v.t)) + '</p>' + attHtml(v.files) +
+    '<div class="row"><button class="btn dk" data-act="sibsame" data-s="' + s.id + '" data-x="' + x.id + '">' + (v.none ? 'عندنا كمان مفيش جديد' : 'نفس الكلام عندنا') + '</button><button class="btn" data-act="open" data-k="change" data-s="' + s.id + '">عندنا مختلف</button></div></div>').join('') + '</div>';
+}
 function taskCard(s, r) {
   const me = actorId || r.id, es = ents(s.id), stt = stOf(s), mine = es.some(e => e.r === me);
   let extra = '';
@@ -246,7 +264,7 @@ function taskCard(s, r) {
   let act = '';
   const form = openF && openF.s === s.id ? formHtml(openF.k, s.id) : '';
   if (!form) {
-    if (stt === 'missing') act = '<div class="row"><button class="btn dk" data-act="none" data-s="' + s.id + '">مفيش جديد</button><button class="btn pri" data-act="open" data-k="change" data-s="' + s.id + '">فيه تغيير</button></div>';
+    if (stt === 'missing') act = sibBox(s) + '<div class="row"><button class="btn dk" data-act="none" data-s="' + s.id + '">مفيش جديد</button><button class="btn pri" data-act="open" data-k="change" data-s="' + s.id + '">فيه تغيير</button></div>';
     else if (['wait', 'ready', 'hold'].includes(stt) && !mine) {
       const ch = es.some(e => e.k === 'change' || e.k === 'add');
       if (ch) extra = '<div class="row"><button class="btn ghost" data-act="open" data-k="add" data-s="' + s.id + '">أضيف حاجة</button></div>';
@@ -431,8 +449,14 @@ function flashHtml() {
 }
 // Which admin tab is open; the phone remembers it.
 let aTab = null, addOpen = false;
-const curTab = () => aTab || (aTab = LS.get('atab') || 'dec');
+const curTab = () => { if (!aTab) aTab = LS.get('atab') || 'dec'; if (!['dec', 'pub', 'sched', 'sum'].includes(aTab)) aTab = 'dec'; return aTab; };
 let sel = null, drag = null, justDragged = false, pop = null, delArm = null;
+// The batch tree, flower-giving and how often each leader logged. On the team page, for every admin.
+function teamTree() {
+  const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
+  return ('<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg(liveLeaves(), 'admin', null, S.vase.n) + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
+}
+function vTeamLite() { return seg('team') + teamTree(); }
 function vTeam() {
   const live = REPS(), free = L.ALLG.filter(g => !live.some(r => r.g === g));
   return seg('team') + flashHtml() + '<h1>توزيع ' + wRs() + '</h1><p class="mute">اسحب أي ' + C().rep + ' على الجروب اللي هيغطيه، ولو فيه حد هيتبدلوا. أو دوس عليه وبعدين على الجروب.</p>' +
@@ -451,7 +475,7 @@ function vTeam() {
         (cd ? '<button class="btn ghost" data-act="rshow" data-r="' + r.id + '">رسالته</button>' : '') +
         '<button class="btn ghost" data-act="rdel" data-r="' + r.id + '"' + (delArm === r.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === r.id ? 'متأكد؟ شيل' : 'شيل') + '</button></li>';
     }).join('') + '</ul>' +
-    '<h3 style="margin-top:14px">ضيف ' + C().rep + '</h3>' + (free.length ? '<div class="grid2"><label class="f">الاسم<input type="text" id="nN" maxlength="40"></label><label class="f">الجروب<select id="nG">' + free.map(g => '<option>' + g + '</option>').join('') + '</select></label></div><div class="row"><button class="btn dk" data-act="radd">ضيف واعمله كود</button></div>' : '<p class="sm mute">كل الجروبات عليها حد.</p>') + '</div>';
+    '<h3 style="margin-top:14px">ضيف ' + C().rep + '</h3>' + (free.length ? '<div class="grid2"><label class="f">الاسم<input type="text" id="nN" maxlength="40"></label><label class="f">الجروب<select id="nG">' + free.map(g => '<option>' + g + '</option>').join('') + '</select></label></div><div class="row"><button class="btn dk" data-act="radd">ضيف واعمله كود</button></div>' : '<p class="sm mute">كل الجروبات عليها حد.</p>') + '</div>' + teamTree();
 }
 function vSettings() {
   const own = isOwner(), fld = (k, l) => '<label class="f">' + l + '<input type="text" maxlength="24" data-in="cfg" data-k="' + k + '" value="' + esc(C()[k]) + '"></label>';
@@ -470,11 +494,15 @@ function vSettings() {
       (others.length ? others.map(a => {
         const pm = a.perms || {}, cd = S.codes[a.id];
         return '<div class="perm"><div class="th"><b>' + esc(a.name) + ' <span class="meta" dir="ltr">' + esc(a.user) + (cd ? ' · ' + esc(cd.code) : '') + '</span></b><span><button class="btn ghost" data-act="acode" data-a="' + a.id + '">كود جديد</button>' + (cd ? '<button class="btn ghost" data-act="ashow" data-a="' + a.id + '">رسالته</button>' : '') + '<button class="btn ghost" data-act="adel" data-a="' + a.id + '"' + (delArm === a.id ? ' style="color:var(--bad)"' : '') + '>' + (delArm === a.id ? 'متأكد؟ شيل' : 'شيل') + '</button></span></div>' +
-          '<p class="sm mute" style="margin:6px 0 2px">يقدر يغيّر:</p>' + PERMS.map(([k, l]) => '<label class="sw"><input type="checkbox" data-in="perm" data-a="' + a.id + '" data-k="' + k + '"' + (pm[k] || (pm.names && ['roles', 'anames', 'tan'].includes(k)) ? ' checked' : '') + '>' + esc(l()) + '</label>').join('') + '</div>';
+          '<p class="sm mute" style="margin:6px 0 2px">يقدر يغيّر:</p>' + PGROUPS.map(([gl, ks]) => {
+            const on = k => !!(pm[k] || (pm.names && ['roles', 'anames', 'tan'].includes(k))), n = ks.filter(on).length;
+            return '<details class="more" data-k="pg-' + a.id + '-' + gl + '"' + det('pg-' + a.id + '-' + gl) + '><summary>' + gl + ' <span class="chip' + (n ? ' pub' : '') + '">' + n + ' من ' + ks.length + '</span></summary>' +
+              ks.map(k => PERMS.find(x => x[0] === k)).filter(Boolean).map(([k, l]) => '<label class="sw"><input type="checkbox" data-in="perm" data-a="' + a.id + '" data-k="' + k + '"' + (on(k) ? ' checked' : '') + '>' + esc(l()) + '</label>').join('') + '</details>';
+          }).join('') + '</div>';
       }).join('') : '<p class="mute">لسه مفيش أدمنز غيرك.</p>') +
       '<h3 style="margin-top:14px">ضيف أدمن</h3><div class="grid2"><label class="f">الاسم<input type="text" id="aN" maxlength="30"></label><label class="f">اسم دخول بالإنجليزي<input type="text" id="aU" maxlength="20" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="nadine"></label></div><div class="row"><button class="btn dk" data-act="aadd">ضيف واعمله كود</button></div></div>' : '');
 }
-let lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, ownDraft = '', sumEdit = {}, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
+let pinDraft = '', lmsDraft = { t: '', link: '', recl: '' }, updNote = '', thanks = true, ownFor = null, ownDraft = '', sumEdit = {}, lmsEdit = null, bulkTxt = '', bulkOpen = false, ocrNote = '', ocrBusy = '';
 // The summary for the batch's group, one page per range: today, each week, or all of them.
 const sumKeys = () => { const T = TODAY(), ms = C().ms, m0 = ms && ms <= T ? wkOf(ms) : '', w1 = wkOf(L.addD(T, -(L.WIN - 1))), w0 = m0 > w1 ? m0 : w1, ws = []; for (let w = w0; w <= T; w = L.addD(w, 7)) ws.push(w); return ['day', ...ws, 'all']; };
 const sumRange = k => {
@@ -548,9 +576,9 @@ function vAdmin() {
     return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip ' + st + '">' + (ed ? 'اتعدّلت' : KIND_LAB[st]) + '</span></div>' +
       (openF && openF.k === 'pubed' && openF.s === s.id && pend
         ? formHtml('pubed', s.id)
-        : (txt ? '<p style="white-space:pre-line">' + esc(txt) + '</p>' : '<p class="mute">اتسجل إن مفيش جديد.</p>') + attHtml(fl) + '<div class="row"><button class="btn ghost" data-act="pubedit" data-s="' + s.id + '">' + (st === 'none' ? 'ضيف تغيير' : 'عدّل أو ضيف') + '</button></div>') + '</article>';
+        : (txt ? '<p style="white-space:pre-line">' + esc(txt) + '</p>' : '<p class="mute">اتسجل إن مفيش جديد.</p>') + attHtml(fl) + (can('pubed') ? '<div class="row"><button class="btn ghost" data-act="pubedit" data-s="' + s.id + '">' + (st === 'none' ? 'ضيف تغيير' : 'عدّل أو ضيف') + '</button></div>' : '')) + '</article>';
   };
-  const pubList = can('pubed') ? S.sessions.filter(s => s.d >= L.addD(T, -L.WIN) && s.d <= T && ['pub', 'none'].includes(stOf(s))).sort(L.byTime).reverse() : [];
+  const pubList = S.sessions.filter(s => s.d >= L.addD(T, -L.WIN) && s.d <= T && ['pub', 'none'].includes(stOf(s))).sort(L.byTime).reverse();
   const pubBoxes = (xs, card) => {
     const day = xs.filter(s => s.d === T), rest = xs.filter(s => s.d !== T), wks = [...new Set(rest.map(s => wkOf(s.d)))].sort().reverse();
     const ed = rest.find(s => !!openF && openF.k === 'pubed' && openF.s === s.id); if (ed) wkSel.a = wkOf(ed.d);
@@ -562,11 +590,20 @@ function vAdmin() {
   const upcoming = S.sessions.filter(s => s.d >= T).sort(L.byTime);
   const counts = {}; S.entries.forEach(e => counts[e.r] = (counts[e.r] || 0) + 1); S.lms.forEach(l => counts[l.r] = (counts[l.r] || 0) + 1);
   const at = curTab(), decN = flags.length + readies.filter(s => stOf(s) === 'ready').length + lmsNew.length;
-  const tabs = [['dec', 'قراراتك', decN], ['today', 'النهارده', miss], ['sched', 'الجدول'], ['sum', 'الملخص']];
+  const tabs = [['dec', 'قراراتك', decN], ['pub', 'اتنشر'], ['sched', 'الجدول'], ['sum', 'الملخص']];
   dCnt = Object.fromEntries(tabs.map(([k, , n]) => [k, n || 0]));
   let body;
-  if (at === 'today') body = ('<div class="kpis"><div class="k1"><b>' + (flags.length + lmsNew.length + readies.filter(s => stOf(s) === 'ready').length) + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>') + (pushOn() ? '' : pushCard(true)) + ('<h2>تغطية النهارده</h2><div class="card">' + (today.length ? '<ul class="list">' + today.map(s => { const t = stOf(s); return '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + ft(s.t) + ' · ' + L.forL(s) + '</span></span><span class="chip ' + t + '">' + KIND_LAB[t] + '</span></li>'; }).join('') + '</ul>' : '<p class="mute">مفيش حصص في الجدول النهارده.</p>') + '</div>' +
-    (abs.length ? '<h2>غياب بكرة</h2><div class="card">' + abs.map(r => esc(r.name) + ' (' + esc(r.g) + ')').join('، ') + '.</div>' : ''));
+  // Today's numbers on one line on top of the decisions; the session list and tomorrow's absences fold under it.
+  const todayStrip = '<div class="kpis"><div class="k1"><b>' + decN + '</b><span class="sm">محتاج قرارك</span></div><div class="k2"><b>' + pubN + '</b><span class="sm">اتنشر آخر 7 أيام</span></div><div class="k3"><b>' + miss + '</b><span class="sm">لسه ناقص النهارده</span></div></div>' + (pushOn() ? '' : pushCard(true)) +
+    '<details class="fold" data-k="todaycov"' + det('todaycov') + '><summary>تغطية النهارده <span class="chip ' + (miss ? 'missing' : 'pub') + '">' + (miss ? 'فاضل ' + miss : today.length + ' حصص') + '</span>' + (abs.length ? ' <span class="chip wait">غياب بكرة ' + abs.length + '</span>' : '') + '</summary><div class="card">' + (today.length ? '<ul class="list">' + today.map(s => { const t = stOf(s); return '<li><span><b>' + esc(L.title(s)) + '</b><br><span class="meta">' + ft(s.t) + ' · ' + L.forL(s) + '</span></span><span class="chip ' + t + '">' + KIND_LAB[t] + '</span></li>'; }).join('') + '</ul>' : '<p class="mute">مفيش حصص في الجدول النهارده.</p>') + '</div>' +
+    (abs.length ? '<h3>غياب بكرة</h3><div class="card">' + abs.map(r => esc(r.name) + ' (' + esc(r.g) + ')').join('، ') + '.</div>' : '') + '</details>';
+  // What already went to the batch page: corrections, additions, the pinned note and the lecture notes that were handled.
+  const pinHtml = can('pin') ? '<div class="card"><h3>إعلان مثبت فوق صفحة الدفعة</h3>' + (C().pin && C().pin.t ? '<p style="white-space:pre-line">' + esc(C().pin.t) + '</p>' : '<p class="sm mute">مفيش إعلان مثبت دلوقتي.</p>') +
+    '<textarea id="pinTxt" data-in="pinT" maxlength="400" placeholder="مثلا: امتحان الـ EOM اتنقل لقاعة 120">' + esc(pinDraft) + '</textarea><div class="row"><button class="btn pri" data-act="pinsave">' + (C().pin && C().pin.t ? 'غيّر الإعلان' : 'ثبّت الإعلان') + '</button>' + (C().pin && C().pin.t ? '<button class="btn ghost" data-act="pinoff">شيل الإعلان</button>' : '') + '</div></div>' : '';
+  const pubBody = '<p class="sm mute">كل اللي اتنشر للدفعة في آخر أسبوعين' + (can('pubed') ? '، وتقدر تعدّل أو تضيف عليه' : '') + '.</p>' + pinHtml +
+    (pubList.length ? pubBoxes(pubList, pubCard) : '<div class="card mute">لسه مفيش حاجة اتنشرت.</div>') +
+    (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '');
+  if (at === 'pub') body = pubBody;
   else if (at === 'sched') body = '<div class="row" style="margin-top:0"><button class="btn ' + (addOpen ? 'ghost' : 'pri') + '" data-act="addopen">' + (addOpen ? 'اقفل الإضافة' : '＋ ضيف حصة أو جدول') + '</button></div>' +
     (addOpen || bulkOpen || ocrBusy || ocrNote ? '<div class="card">' + ('<h3 style="margin-top:14px">ضيف حصة</h3><div class="grid2">' +
     '<label class="f">المادة<select id="aS">' + L.SUBJ.slice(0, -1).map(x => '<option>' + x + '</option>').join('') + '</select></label>' +
@@ -587,11 +624,10 @@ function vAdmin() {
       '<div class="card"><textarea id="sum" data-in="sum" data-t="' + k + '" style="min-height:240px">' + esc(sumText(k)) + '</textarea>' +
       (ed ? '<p class="sm mute">انت معدّل في الصفحة دي، وتعديلك بيفضل زي ما هو لحد ما ترجّعه. <button class="btn ghost" data-act="sumreset">رجّع الملخص التلقائي</button></p>' : '<p class="sm mute">تقدر تعدّل في الكلام قبل ما تنسخه.</p>') +
       '<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="thanks" ' + (thanks ? 'checked' : '') + ' style="width:20px;height:20px">سطر شكر بأسماء ' + wRs() + '</label><div class="row"><button class="btn pri" data-act="copy">انسخ ' + esc(k === 'day' ? 'النهارده' : k === 'all' ? 'الكل' : sumLabel(k).replace(' (ده)', '')) + ' للواتساب</button></div></div>';
-  })() + ('<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg(liveLeaves(), 'admin', null, S.vase.n) + '<p class="sm mute">دوس على ورقة أي ' + C().rep + ' عشان تبعتله وردة شكر.</p>' + unflowerHtml() + '</div>') + '<details class="fold" data-k="replist"' + det('replist') + '><summary>' + wRs() + ' وعدد مرات التسجيل <span class="chip">' + REPS().length + '</span></summary>' + ('<h2>' + wRs() + '</h2><div class="card"><ul class="list">' + REPS().slice().sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).map(r => '<li><span>' + esc(r.name) + ' <span class="meta">' + r.g + (r.key ? '' : ' · مالوش كود') + '</span></span><span class="chip pub">' + (counts[r.id] || 0) + ' مرة</span></li>').join('') + '</ul></div>') + '</details>' + (pushOn() ? pushCard(true) : '');
-  else body = '<p class="sm mute">هنا بس اللي مستنيك، وأول ما تخلّصه يختفي.</p>' +
+  })();
+  else body = todayStrip + '<p class="sm mute">هنا بس اللي مستنيك، وأول ما تخلّصه يختفي.</p>' +
     (flagHtml || readyHtml || lmsOpen.length || waits.length ? flagHtml + readyHtml + lmsOpen.map(lmsCard).join('') + ((waits.length ? '<h2>مستني تأكيد زميل</h2><p class="sm mute">تقدر تعتمد كلام ليدر واحد على طول من غير ما تستنى التأكيد.</p>' + waits.map(s => { const es = ents(s.id), ch = es.filter(e => e.k === 'change' || e.k === 'add'), e = ch[ch.length - 1] || es[es.length - 1], nm = esc(fn(rep(e.r))); return '<article class="card"><div class="th"><div><h3>' + esc(L.title(s)) + '</h3><div class="meta">' + rel(s.d) + ' · ' + L.forL(s) + '</div></div><span class="chip wait">ليدر واحد بس</span></div><p><b>' + nm + ':</b> ' + esc(ch.length ? ch.map(L.etext).join('. ') : 'مفيش جديد') + '</p>' + attHtml(ch.flatMap(x => x.files || [])) + '<div class="row"><button class="btn dk" data-act="okone" data-s="' + s.id + '" data-n="' + (ch.length ? '' : '1') + '">' + (ch.length ? 'اعتمد كلام ' + nm + ' وانشره' : 'اعتمد إن مفيش جديد') + '</button>' + delBtn('e|' + s.id + '|' + e.r, 'امسح اللي بعته') + '</div><p class="sm mute">أو استنى لحد ما حد من زمايله يأكد.</p></article>'; }).join('') : '')) : '<div class="card mute">مفيش حاجة مستنياك دلوقتي.</div>') +
-    (lmsDone.length ? '<details class="fold" data-k="lmsdone"' + det('lmsdone', lmsDone.some(l => l.id === lmsEdit)) + '><summary>محاضرات والـ LMS اللي اتعاملت معاها <span class="chip">' + lmsDone.length + '</span></summary>' + lmsDone.map(lmsCard).join('') + '</details>' : '') +
-    (pubList.length ? '<h2>اللي اتنشر للدفعة: عدّل أو ضيف</h2>' + pubBoxes(pubList, pubCard) : '');
+    '';
   return seg('admin') + strip() + body;
 }
 
@@ -602,24 +638,39 @@ const thxGot = () => { try { return new Set(JSON.parse(LS.get('thx') || '[]')); 
 const FLW = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#ff8fb1"><circle cx="12" cy="6.5" r="3.6"/><circle cx="17.2" cy="10.3" r="3.6"/><circle cx="15.2" cy="16.4" r="3.6"/><circle cx="8.8" cy="16.4" r="3.6"/><circle cx="6.8" cy="10.3" r="3.6"/></g><circle cx="12" cy="12" r="2.6" fill="#ffd23f"/></svg>';
 const thxBtn = id => thxGot().has(id) || thxBusy === id ? '<span class="thx done">' + FLW + (thxBusy === id ? 'بتتبعت…' : 'وصلت وردتك') + '</span>' : '<button class="thx" data-act="thx" data-i="' + esc(id) + '" aria-label="ابعت وردة شكر للمزهرية">' + FLW + 'شكرا</button>';
 let thxBusy = null;
-function vBatch() {
-  const g = LS.get('group') || '', only = LS.get('only') === '1';
-  let items = S.pubItems.filter(p => p.kind === 's').sort(L.byTime);
-  if (only && g) items = items.filter(s => L.hits(s, g));
-  const lp = S.pubItems.filter(p => p.kind === 'l').sort(L.byTime).reverse();
-  // Today and what's coming in its own box; then each past week in a box of its own, newest first, days Saturday to Thursday.
-  const T = TODAY(), card = s => '<article class="card item' + (L.hits(s, g) ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(s.title) + '</h3><div class="meta">' + ft(s.t) + ' · ' + esc(s.forL) + '</div></div>' + (L.hits(s, g) ? '<span class="chip missing">يخصك</span>' : '') + '</div>' +
+// The open batch page: a pinned note, a search box, today's box, then the past weeks behind week buttons.
+let bq = '';
+const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+const itemText = s => s.kind === 'l' ? [s.subj, s.lt, s.txt].join(' ') : [s.title, s.forL, s.txt, ...(s.items || []).map(e => (e.tags || []).join(' ') + ' ' + e.t)].join(' ');
+function batchList() {
+  const g = LS.get('group') || '', only = LS.get('only') === '1', T = TODAY();
+  let items = S.pubItems.filter(p => p.kind === 's' || p.kind === 'l');
+  if (only && g) items = items.filter(s => s.kind === 'l' || L.hits(s, g));
+  items.sort(L.byTime);
+  const card = s => s.kind === 'l'
+    ? '<article class="card item"><div class="th"><div><h3>' + esc(s.subj) + ' · ' + esc(s.lt) + '</h3><div class="meta">' + (s.t ? ft(s.t) + ' · ' : '') + 'محاضرة أو LMS' + (s.ed ? ' · اتعدّلت بعد النشر' : '') + '</div></div></div><p style="white-space:pre-line">' + esc(s.txt) + '</p>' + linksHtml(s) + attHtml(s.files) + '<div class="row thxrow"><span></span>' + thxBtn(s.id) + '</div></article>'
+    : '<article class="card item' + (L.hits(s, g) ? ' hit' : '') + '"><div class="th"><div><h3>' + esc(s.title) + '</h3><div class="meta">' + ft(s.t) + ' · ' + esc(s.forL) + '</div></div>' + (L.hits(s, g) ? '<span class="chip missing">يخصك</span>' : '') + '</div>' +
       (s.byAdm ? '<p style="white-space:pre-line">' + esc(s.txt) + '</p>' + attHtml(s.files) : (s.items || []).map(e => '<p>' + (e.tags || []).map(t => '<span class="tg">' + esc(t) + '</span>').join('') + esc(e.t) + '</p>' + attHtml(e.files)).join('')) +
       '<div class="row thxrow"><p class="sm mute">' + (s.ed ? 'اتعدّلت بعد النشر' : s.byAdm ? 'اتأكد من ' + wA() : 'أكده اتنين من ' + wRs()) + '</p>' + thxBtn(s.id) + '</div></article>';
   const byDay = xs => { let last = '', o = ''; xs.forEach(s => { if (s.d !== last) { o += '<h3 class="dayh">' + (s.d === T ? 'النهارده، ' : s.d === L.addD(T, 1) ? 'بكرة، ' : '') + dfull(s.d) + '</h3>'; last = s.d; } o += card(s); }); return o; };
+  const q = norm(bq);
+  if (q) {
+    const hit = items.filter(s => q.split(' ').every(w => norm(itemText(s)).includes(w)));
+    hit.sort((x, y) => y.d.localeCompare(x.d) || (x.t || '').localeCompare(y.t || ''));
+    return hit.length ? '<p class="sm mute">' + hit.length + ' نتيجة لـ "' + esc(bq.trim()) + '"</p>' + byDay(hit) : '<div class="card mute">مفيش حاجة فيها "' + esc(bq.trim()) + '". جرب كلمة تانية، زي اسم المادة.</div>';
+  }
   const daily = items.filter(s => s.d >= T), past = items.filter(s => s.d < T);
-  let list = (daily.length ? '<section class="wkbox day"><h2 class="wkh">النشر اليومي</h2>' + byDay(daily) + '</section>' : '') +
-    (past.length ? '<h2 class="wkh">الأسابيع اللي فاتت</h2>' + weekTabs('b', past, byDay) : '');
+  return ((daily.length ? '<section class="wkbox day"><h2 class="wkh">النشر اليومي</h2>' + byDay(daily) + '</section>' : '') +
+    (past.length ? '<h2 class="wkh">الأسابيع اللي فاتت</h2>' + weekTabs('b', past, byDay) : '')) || '<div class="card mute">مفيش تغييرات' + (only && g ? ' تخص ' + g : '') + ' لحد دلوقتي.</div>';
+}
+function vBatch() {
+  const g = LS.get('group') || '', only = LS.get('only') === '1', pin = C().pin;
   return '<section class="bhero"><h1>اللي اتغير</h1><p class="mute">موديول ' + esc(C().mod) + '، آخر أسبوعين. مفتوحة للدفعة كلها من غير تسجيل.</p>' +
     '<div class="grid2" style="margin-top:12px"><label class="f">جروبك<select data-in="group"><option value="">اختار</option>' + L.ALLG.map(x => '<option' + (g === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>' +
     '<label class="f" style="display:flex;gap:8px;align-items:end;padding-bottom:10px"><input type="checkbox" data-in="only" ' + (only ? 'checked' : '') + ' style="width:22px;height:22px">اللي يخصني بس</label></div></section>' + strip() +
-    (lp.length ? '<h2>محاضرات ومن الـ LMS</h2>' + lp.map(l => '<article class="card"><h3>' + esc(l.subj) + ' · ' + esc(l.lt) + '</h3><div class="meta">' + rel(l.d) + '</div><p>' + esc(l.txt) + '</p>' + linksHtml(l) + attHtml(l.files) + '<div class="row thxrow"><span></span>' + thxBtn(l.id) + '</div></article>').join('') : '') +
-    (list || '<div class="card mute">مفيش تغييرات' + (only && g ? ' تخص ' + g : '') + ' لحد دلوقتي.</div>') +
+    (pin && pin.t ? '<div class="card pin" role="note"><b>إعلان مهم</b><p style="white-space:pre-line">' + esc(pin.t) + '</p></div>' : '') +
+    '<label class="f bsearch"><span class="sr">دوّر</span><input type="search" data-in="bq" placeholder="دوّر على مادة أو كلمة، زي Pharma أو معمل" value="' + esc(bq) + '" autocomplete="off"></label>' +
+    '<div id="blist">' + batchList() + '</div>' +
     '<h2>شجرة الدفعة</h2><div class="treecard">' + treeSvg((S.tree.L || []).map((x, i) => ({ id: 'x' + i, name: x.n || '', ...x })), 'batch', null, S.vase.n) + '<p class="sm mute">كل ورقة ' + C().rep + ' من الدفعة بيساعد الكل. شكرا ليهم.</p></div>';
 }
 
@@ -644,6 +695,7 @@ const IC = {
   today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   sched: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   sum: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
+  pub: '<path d="M4 10v4l3 .5L15 19V5L7 9.5z"/><path d="M18 9a4 4 0 0 1 0 6"/>',
   batch: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/>',
   rep: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 9l2 2 4-4M8 16h8"/>',
   in: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>'
@@ -658,7 +710,7 @@ function paintDock(v) {
   if (!S.me) h = lnk('rep', 'الدخول', 'in') + lnk('batch', 'صفحة الدفعة', 'batch');
   else if (isAdm()) {
     const at = curTab(), onA = nv === 'admin' || (nv === 'rep' && !can('lead'));
-    h = [['dec', 'قراراتك'], ['today', 'النهارده'], ['sched', 'الجدول'], ['sum', 'الملخص']].map(([k, l]) => '<button data-act="atab" data-t="' + k + '"' + (onA && v !== 'team' && v !== 'settings' && k === at ? ' aria-current="page"' : '') + '>' + ico(k) + cnt(dCnt[k]) + '<span>' + l + '</span></button>').join('') + lnk('batch', 'الدفعة', 'batch');
+    h = [['dec', 'قراراتك'], ['pub', 'اتنشر'], ['sched', 'الجدول'], ['sum', 'الملخص']].map(([k, l]) => '<button data-act="atab" data-t="' + k + '"' + (onA && v !== 'team' && v !== 'settings' && k === at ? ' aria-current="page"' : '') + '>' + ico(k) + cnt(dCnt[k]) + '<span>' + l + '</span></button>').join('') + lnk('batch', 'الدفعة', 'batch');
   } else h = lnk('rep', 'مهامي', 'rep', dCnt.rep) + lnk('batch', 'صفحة الدفعة', 'batch');
   h = '<div>' + h + '</div>';
   if (el.innerHTML !== h) el.innerHTML = h;
@@ -702,7 +754,7 @@ function render(force) {
   else if (S.owner === undefined || (S.user === undefined)) html = SKEL;
   else if (!S.user || S.me === null) html = S.user && S.me === null ? '<div class="card"><h3>الحساب ده مش متفعل</h3><p class="mute">كلم ' + wA() + ' يعملولك كود جديد.</p><div class="row"><button class="btn" data-act="out">خروج</button></div></div>' : vSignin();
   else if (S.me === undefined || !S.loaded.reps || !S.loaded.admins) html = SKEL;
-  else if (isAdm()) html = v === 'team' ? (can('reps') ? vTeam() : vLocked(v)) : v === 'settings' ? (canSet() ? vSettings() : vLocked(v)) : v === 'rep' && can('lead') ? vLead() : vAdmin();
+  else if (isAdm()) html = v === 'team' ? (can('reps') ? vTeam() : vTeamLite()) : v === 'settings' ? (canSet() ? vSettings() : vLocked(v)) : v === 'rep' && can('lead') ? vLead() : vAdmin();
   else html = vRep();
   const key = v + '|' + (S.me && isAdm() ? curTab() : '') + '|' + (html === SKEL ? 'L' : S.me ? 'M' : 'O');
   const el = app();
@@ -820,6 +872,11 @@ function wire() {
         pushBusy = false; break;
       }
       case 'none': { const g = log('none'); toast('شكرا يا ' + fn(r) + '، اتسجل إن مفيش جديد' + (offNow() ? OFFQ : '') + g()); break; }
+      case 'sibsame': {
+        const x = S.sessions.find(y => y.id === b.dataset.x), v = x && sibSay(x); if (!v) return;
+        const g = v.none ? log('none') : log('change', { tags: v.tags, t: v.t, files: v.files, sib: x.id });
+        toast('شكرا، اتسجل نفس كلام ' + L.forL(x) + (offNow() ? OFFQ : '') + g()); break;
+      }
       case 'confirm': { const g = log('confirm'); toast('شكرا، كده اتأكدت' + (offNow() ? OFFQ : '') + g()); break; }
       case 'open': openF = { s: sid || null, k: b.dataset.k }; pend = newPend(); break;
       case 'undonone': {
@@ -954,6 +1011,8 @@ function wire() {
       }
       case 'exadd': { const xs = L.exams(C()), last = xs[xs.length - 1]; xs.push({ n: 'امتحان', d: last ? L.addD(last.e || last.d, 1) : TMR() }); await run(api.setCfg({ exam: xs }), 'اتضاف، غيّر اسمه ومعاده'); break; }
       case 'exdel': { const xs = L.exams(C()); xs.splice(+b.dataset.i, 1); await run(api.setCfg({ exam: xs }), 'اتشال'); break; }
+      case 'pinsave': { if (!can('pin')) return; const v = pinDraft.trim(); if (!v) { toast('اكتب الإعلان الأول'); return; } pinDraft = ''; await run(api.setCfg({ pin: { t: v, at: L.iso(new Date()) } }), 'الإعلان اتثبت فوق صفحة الدفعة'); break; }
+      case 'pinoff': if (!can('pin')) return; await run(api.setCfg({ pin: null }), 'الإعلان اتشال'); break;
       case 'wksel': wkSel[b.dataset.k] = wkSel[b.dataset.k] === b.dataset.w ? '' : b.dataset.w; break;
       case 'delsub': {
         if (!can('del')) return;
@@ -1008,6 +1067,8 @@ function wire() {
     if (k === 'updn') updNote = e.target.value;
     if (k === 'ownT') ownDraft = e.target.value;
     if (k === 'sum') sumEdit[e.target.dataset.t] = e.target.value;
+    if (k === 'pinT') pinDraft = e.target.value;
+    if (k === 'bq') { bq = e.target.value; const el = document.getElementById('blist'); if (el) { el.innerHTML = batchList(); hydrate(); } }
     if (k === 'bulktxt') bulkTxt = e.target.value;
     if (k === 'leT' || k === 'leL' || k === 'leR') lmsDraft[{ leT: 't', leL: 'link', leR: 'recl' }[k]] = e.target.value;
     if (e.target.tagName === 'TEXTAREA') grow(e.target);

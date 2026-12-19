@@ -293,3 +293,13 @@ header{padding-top:calc(env(safe-area-inset-top) + 14px)}
 .thxrow{justify-content:space-between;align-items:center;margin-top:6px}.thxrow p{margin:0}
 .thx{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:6px 12px;font:600 14px inherit;font-family:inherit;cursor:pointer}
 .thx svg{width:18px;height:18px}.thx.done{color:var(--mute);cursor:default;border-color:transparent}
+
+.card.pin{border:1.5px solid var(--acc);background:color-mix(in srgb,var(--acc) 9%,var(--card))}
+.card.pin b{color:var(--accink)}
+.card.pin p{margin:6px 0 0}
+.bsearch{margin:14px 0 4px}
+.bsearch input{border-radius:999px;padding-inline:16px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sib{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--okbg,rgba(0,0,0,.03));border:1px dashed var(--line)}
+.sib p{margin:4px 0}
+.sibi+.sibi{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
