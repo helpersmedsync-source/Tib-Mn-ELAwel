@@ -309,14 +309,14 @@ const wkOf = d => L.addD(d, -((L.parse(d).getDay() + 1) % 7));
 // A week's name by its number in the module (الأسبوع الأول، التاني…), or its date before the module started.
 const wkName = w => (L.weekName(L.weekNo(w, C().ms)) || 'أسبوع ' + dmon(w)) + (w === wkOf(TODAY()) ? ' (الأسبوع ده)' : '');
 const wkShort = w => (L.weekName(L.weekNo(w, C().ms)) || 'أسبوع ' + dmon(w)).replace(/^الأسبوع /, '');
-// One week at a time: a row of week buttons on top, oldest first, and the chosen week under it.
+// A row of week buttons, oldest first. Every week stays closed until its button is tapped; a second tap closes it.
 const wkSel = {};
 function weekTabs(key, xs, body) {
   const wks = [...new Set(xs.map(s => wkOf(s.d)))].sort();
   if (!wks.length) return '';
-  const w = wks.includes(wkSel[key]) ? wkSel[key] : wks[wks.length - 1];
+  const w = wks.includes(wkSel[key]) ? wkSel[key] : '';
   return '<div class="wktabs" role="tablist">' + wks.map(x => '<button role="tab" data-act="wksel" data-k="' + key + '" data-w="' + x + '" aria-selected="' + (x === w) + '">' + esc(wkShort(x)) + (x === wkOf(TODAY()) ? ' <span class="sm">(ده)</span>' : '') + ' <span class="chip">' + xs.filter(s => wkOf(s.d) === x).length + '</span></button>').join('') + '</div>' +
-    '<section class="wkbox"><h2 class="wkh">' + esc(wkName(w)) + '</h2>' + body(xs.filter(s => wkOf(s.d) === w)) + '</section>';
+    (w ? '<section class="wkbox"><h2 class="wkh">' + esc(wkName(w)) + '</h2>' + body(xs.filter(s => wkOf(s.d) === w)) + '</section>' : '<p class="sm mute">دوس على أسبوع عشان تفتحه.</p>');
 }
 // Delete a submission for good, after a second tap.
 const delBtn = (x, lab) => can('del') ? '<button class="btn ghost" data-act="delsub" data-x="' + x + '"' + (delArm === x ? ' style="color:var(--bad)"' : '') + '>' + (delArm === x ? 'متأكد؟ امسح خالص' : lab) + '</button>' : '';
@@ -954,7 +954,7 @@ function wire() {
       }
       case 'exadd': { const xs = L.exams(C()), last = xs[xs.length - 1]; xs.push({ n: 'امتحان', d: last ? L.addD(last.e || last.d, 1) : TMR() }); await run(api.setCfg({ exam: xs }), 'اتضاف، غيّر اسمه ومعاده'); break; }
       case 'exdel': { const xs = L.exams(C()); xs.splice(+b.dataset.i, 1); await run(api.setCfg({ exam: xs }), 'اتشال'); break; }
-      case 'wksel': wkSel[b.dataset.k] = b.dataset.w; break;
+      case 'wksel': wkSel[b.dataset.k] = wkSel[b.dataset.k] === b.dataset.w ? '' : b.dataset.w; break;
       case 'delsub': {
         if (!can('del')) return;
         const x = b.dataset.x; if (delArm !== x) { delArm = x; break; } delArm = null;
