@@ -308,8 +308,10 @@ header{padding-top:calc(env(safe-area-inset-top) + 14px)}
 .btabs{display:flex;gap:4px;margin:14px 0 6px;padding:4px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
 .btabs button{flex:1;min-height:42px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .btabs button[aria-selected=true]{background:var(--deep);color:#fff}
-.shr{min-height:36px;padding:4px 12px;font-size:14px}
+.shr{white-space:nowrap}
 .card.drive{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:inherit;border-color:#1a73e8}
 .card.drive b{color:#1a73e8}
 .subrow{margin-top:10px;align-items:center;gap:8px}
 .subrow .sm{color:#fff;opacity:.85}
+.bhero .btn{background:#fff;color:var(--deep);border-color:transparent;font-weight:700}
+.bhero .btn.ghost{background:transparent;color:#fff;border-color:#ffffff60}

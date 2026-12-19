@@ -645,7 +645,7 @@ let bq = '';
 const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 const itemText = s => s.kind === 'l' ? [s.subj, s.lt, s.txt].join(' ') : [s.title, s.forL, s.txt, ...(s.items || []).map(e => (e.tags || []).join(' ') + ' ' + e.t)].join(' ');
 // Share one change straight to a WhatsApp group (or whatever the phone offers).
-const shareBtn = id => '<button class="btn ghost shr" data-act="share" data-i="' + esc(id) + '" aria-label="شارك على واتساب">شارك</button>';
+const shareBtn = id => '<button class="thx shr" data-act="share" data-i="' + esc(id) + '" aria-label="شارك على واتساب">شارك</button>';
 function shareText(p) {
   const body = p.kind === 'l' ? p.txt : p.byAdm ? p.txt : (p.items || []).map(e => ((e.tags || []).length ? '[' + e.tags.join('، ') + '] ' : '') + (e.t || '')).join('\n');
   return (p.kind === 'l' ? p.subj + ' · ' + p.lt : p.title + ' (' + p.forL + ')') + '، ' + dfull(p.d) + '\n' + String(body || '').trim() + '\n\nالتفاصيل: ' + link() + '#batch';
